@@ -37,8 +37,11 @@ import {
   selfEffectsOf,
   applyCondition,
   CONDITION_NAMES,
-  progress
+  progress,
+  grownPoison,
+  grownEffects
 } from './battle-mastery.js';
+import { poisonLayers, poisonNow, poisonSpan, spanWord } from './poison.js';
 import { FIELD_SIZE, fieldCells, mapLayout, validTile, tileInfo } from '../data/terrain.js';
 import { TECHNIQUES, WARES, CAPTAINS } from '../data/martial-arts.js';
 import { CHAMBER_TALES, MAZE_TALE, QIUBAI, YOUTH, acrossTable, shade } from '../data/maze-tale.js';
@@ -1205,11 +1208,11 @@ function enemyTraitLines(s, u) {
   if (t.basicPoison)
     say(
       t.basicPoison.name || '毒手',
-      '普攻令目標中毒，' +
-        (t.basicPoison.turns === 2 ? '兩' : t.basicPoison.turns) +
-        '次毒發各損 ' +
+      '普攻令目標中毒，毒發' +
+        spanWord(poisonSpan(t.basicPoison.turns || 2)) +
+        '次，首次損 ' +
         (t.basicPoison.power + Math.floor(stage / 2)) +
-        ' 氣血。'
+        ' 氣血，此後逐次遞減。'
     );
   if (t.crowded)
     say(
@@ -1252,11 +1255,11 @@ function enemyTraitLines(s, u) {
   if (t.stepPoison)
     say(
       '步裡藏毒',
-      '走動之後的普攻令目標中毒，' +
-        (t.stepPoison.turns === 2 || !t.stepPoison.turns ? '兩' : t.stepPoison.turns) +
-        '次毒發各損 ' +
+      '走動之後的普攻令目標中毒，毒發' +
+        spanWord(poisonSpan(t.stepPoison.turns || 2)) +
+        '次，首次損 ' +
         (t.stepPoison.power + halfStage(s)) +
-        ' 氣血；原地出手與還擊不帶毒。'
+        ' 氣血，此後逐次遞減；原地出手與還擊不帶毒。'
     );
   if (t.lastStand)
     say(
@@ -1863,6 +1866,21 @@ function throngBonus(s, u) {
   ).length;
   return per * Math.min(near, leaderBoon(s)?.most || 3);
 }
+// 鴛鴦刀 (仁者無敵): a hero holding one of the pair, with a living companion holding the other
+// beside him, gains the pair's 攻擊 and 防禦; in 整備, beside his seat's post.
+function pairBonus(s, u, k) {
+  const pair = ITEMS[u?.weapon]?.pair;
+  if (!pair || !s?.units || !ally(u) || !living(u)) return 0;
+  const prep = s.run?.scene === 'prep',
+    at = prep ? prepPost(s, u.id) : u;
+  if (!at) return 0;
+  const near = s.units.some((v) => {
+    if (v.id === u.id || !ally(v) || !living(v) || v.weapon !== pair.with) return false;
+    const there = prep ? prepPost(s, v.id) : v;
+    return !!there && distance(there, at) === 1;
+  });
+  return near ? pair[k] || 0 : 0;
+}
 function stat(u, k, s) {
   // 重劍, 木劍: in those stages 求敗's step is the stage's, whatever else is on him.
   const fixed = k === 'step' && u.side === 'enemy' ? stageOf(u)?.step : null;
@@ -1883,6 +1901,7 @@ function stat(u, k, s) {
         (c.weak?.power || 0) -
         (c.disarm?.power || 0) +
         bannerBonus(s, u) +
+        pairBonus(s, u, 'atk') +
         sabreBonus(s, u) +
         throngBonus(s, u) -
         commandAura(s, u, 'sap')
@@ -1890,6 +1909,7 @@ function stat(u, k, s) {
         ? -(c.exposed?.power || 0) -
           (c.recoil?.power || 0) +
           (c.fortify?.power || 0) +
+          pairBonus(s, u, 'def') +
           (onZone(s, u) ? 4 : 0)
         : k === 'step'
           ? (c.haste?.power || 0) - (c.pin?.power || 0) - (zoneSlows(s, u) ? 2 : 0)
@@ -1972,6 +1992,8 @@ function artReady(s, u, id = u.activeArt || 'signature') {
   if (c.spent) return no('代價 · 本回合不能施展絕技');
   if (c.rooted && targetType(art) === 'ground' && !art.zone) return no('代價 · 本回合不能移動');
   if (art.once && u.usedOnce?.includes(id)) return no('每局一次 · 本局已用');
+  // 蛤蟆功 (`still`): only from where the hero began the turn.
+  if (art.still && u.moved) return no('本回合已移動，不能施展');
   if (s.round < ready) return no('還須 ' + (ready - s.round) + ' 回合才能再用');
   // A strike earlier this same round (after 連環 or a companion's order) does not count against
   // `poised` (it was 留力).
@@ -2185,6 +2207,8 @@ function targetOK(s, u, t, skill) {
   // 號令: a companion who has acted this turn, never the caster.
   if (art.order) return t.id !== u.id && !!t.acted;
   if (effectsOf(art).length) return true;
+  // An art on its caster alone whose whole doing is what it puts on him (龜息功, 0.70).
+  if (type === 'self' && selfEffectsOf(art).length) return true;
   const forms = formsFor(u, art);
   if (forms.includes('riposte')) return true;
   const power = art.heal ? healingPower(u, s, art) : 0;
@@ -2339,7 +2363,10 @@ function damage(
   // 重劍: 固守's 防禦 does not count against 求敗's blows in that stage.
   const firm = !ally(u) && stageOf(u)?.pierce ? t.conditions?.fortify?.power || 0 : 0;
   const protection = stat(t, 'def', s) - firm + ground + (t.brace ? 4 : 0);
-  const pierce = art ? art.pierce || 0 : commandBonus(s, u, 'pierce') / 100;
+  // A weapon that passes 防禦 (削鐵匕首) does so for the basic attack and the counter only.
+  const pierce = art
+    ? art.pierce || 0
+    : Math.min(1, commandBonus(s, u, 'pierce') / 100 + (ITEMS[u.weapon]?.pierce || 0));
   return Math.max(
     3,
     Math.round(attackPower(s, u, art, basic, t, struckHp) - protection * 0.65 * (1 - pierce))
@@ -2451,14 +2478,12 @@ function boonPlan(s, u, t, result) {
       result.notes.push(note);
       result.riders.push(note);
     };
-  const venom = commandBonus(s, u, 'venom');
+  const venom = grownPoison(u, commandBonus(s, u, 'venom'));
   if (venom) {
-    // Two poisons are one: the stronger, for the longer (applyCondition).
-    const turns = leaderBoon(s).turns,
-      had = result.effects.find((e) => e.kind === 'poison');
-    if (had) Object.assign(had, { power: Math.max(had.power, venom), turns: Math.max(had.turns, turns) });
-    else result.effects.push({ kind: 'poison', power: venom, turns });
-    rider(name + ' · 中毒 ' + venom + '，' + turns + ' 回合');
+    // A layer of its own beside the art's (0.71), grown with the striker as any hero's poison.
+    const turns = leaderBoon(s).turns;
+    result.effects.push({ kind: 'poison', power: venom, turns });
+    rider(name + ' · 中毒 ' + venom + '，' + poisonSpan(turns) + ' 回合，逐回合遞減');
   }
   const linger = commandBonus(s, u, 'linger'),
     kept = result.effects.filter((e) => LINGER_KINDS.includes(e.kind));
@@ -2476,6 +2501,9 @@ const opens = (s, u) =>
   ally(u) && !!s?.tally && s.tally.opened !== s.round && !!commandBonus(s, u, 'opening');
 // 雪谷回生: whether the boon would keep this hero standing now (once a board, for anyone it covers).
 const spares = (s, u) => ally(u) && !!s?.tally && !s.tally.spared && !!commandBonus(s, u, 'spare');
+// 龜息 (a condition, 龜息功) holds every felling blow while it lasts; 護身寶衣 holds one a board.
+const endures = (s, u) =>
+  !!s?.tally && (!!u.conditions?.endure || (!!ITEMS[u.gear]?.endure && !(s.tally.endured || []).includes(u.id)));
 function forecast(u, t, skill, s, art = skill ? artFor(u) : null, basic = basicFor(u)) {
   const type = art ? targetType(art) : 'enemy';
   const support = type === 'self' || type === 'ally',
@@ -2501,7 +2529,8 @@ function forecast(u, t, skill, s, art = skill ? artFor(u) : null, basic = basicF
     shielded: 0,
     recipients: [],
     splash: [],
-    effects: effectsOf(art),
+    roar: [], // 獅子吼: companions near the striker it hurts, as { id, amount }
+    effects: grownEffects(u, effectsOf(art)), // poison a hero lays grows with the hero (0.71)
     hpCost: art?.hpCost || 0,
     forms: formsFor(u, art, basic),
     notes: [],
@@ -2744,6 +2773,17 @@ function forecast(u, t, skill, s, art = skill ? artFor(u) : null, basic = basicF
       result.splash.push({ id: v.id, raw, amount });
     }
   }
+  // 獅子吼 (`roar`): every other hero within `roar.radius` of the striker loses `roar.hp` 氣血,
+  // never below 1; 固守 keeps it off.
+  if (s && art?.roar) {
+    for (const v of s.units) {
+      if (v.id === u.id || !ally(v) || !living(v) || distance(v, u) > art.roar.radius) continue;
+      const amount = v.conditions?.fortify ? 0 : Math.min(art.roar.hp, v.hp - 1);
+      if (amount > 0) result.roar.push({ id: v.id, amount });
+    }
+    if (result.roar.length)
+      result.notes.push(art.name + ' · ' + result.roar.map((h) => unitDetails(find(s, h.id)).name).join('、') + '各損 ' + art.roar.hp + ' 氣血');
+  }
   // The board ends the moment it is won (the producer, 2026-11-25): when the blow's splash fells
   // the last of what must fall, the one it struck has no time to answer.
   if (
@@ -2963,6 +3003,12 @@ function wound(s, u, n, source) {
     s.tally.spared = u.id;
     log(s, 'combat', leaderBoon(s).name + '：留住一口氣，氣血剩 1。', unitDetails(u).name);
   }
+  // 龜息 (龜息功) and 護身寶衣 (once a board): a blow that would fell the bearer leaves 1 氣血 (0.70).
+  if (d > 0 && d >= u.hp && endures(s, u)) {
+    d = u.hp - 1;
+    if (!u.conditions?.endure) (s.tally.endured ??= []).push(u.id);
+    log(s, 'combat', (u.conditions?.endure ? '龜息' : ITEMS[u.gear].name) + '護住心脈，氣血剩 1。', unitDetails(u).name);
+  }
   u.hp -= d;
   // 罰惡 reads what each hero has dealt the black stones this round (topStriker).
   if (d > 0 && source && ally(source) && !ally(u) && !isProp(u)) {
@@ -3040,18 +3086,22 @@ function propBroken(s, u) {
   } else log(s, 'combat', name + '毀了。', '守物');
   sayObject(s, u, 'broken');
 }
-// The lamp's tile, when this run's secondary is to light it.
+// The lamp's tile, when this run's secondary is to light it; 奪寶's chest stands on the same tile
+// (0.70).
+const MARKED_KINDS = ['lamp', 'chest'];
 function objectiveTile(s) {
-  return s.run?.side?.kind === 'lamp' ? s.run.objectivePos || mapLayout(s.mapIndex).objective : null;
+  return MARKED_KINDS.includes(s.run?.side?.kind) ? s.run.objectivePos || mapLayout(s.mapIndex).objective : null;
 }
+// The tile still to be reached: not yet lit or opened, and no enemy has taken the chest.
 function unclaimedObjectiveTile(s) {
-  return s.run?.status === 'battle' && !s.run.marked ? objectiveTile(s) : null;
+  return s.run?.status === 'battle' && !s.run.marked && !s.tally?.chestLost ? objectiveTile(s) : null;
 }
+const markerName = (s) => (s.run?.side?.kind === 'chest' ? '寶箱' : '支線燈記');
 function holdObjective(s, u) {
   const marker = unclaimedObjectiveTile(s);
   if (marker && ally(u) && living(u) && distance(u, marker) === 0) {
     s.run.marked = true;
-    log(s, 'story', '點亮了引路燈。', unitDetails(u).name);
+    log(s, 'story', s.run.side.kind === 'chest' ? '打開了寶箱。' : '點亮了引路燈。', unitDetails(u).name);
   }
 }
 function commitSteps(u) {
@@ -3066,7 +3116,7 @@ function finishAction(s, u) {
 }
 function putEffects(s, caster, target, specs, effects) {
   for (const effect of specs) {
-    applyCondition(s, target, effect, caster);
+    if (applyCondition(s, target, effect, caster) === false) continue;
     effects.push([target.id, CONDITION_NAMES[effect.kind], 'status']);
     log(
       s,
@@ -3185,6 +3235,7 @@ function resolve(s, u, t, skill) {
     const facts = {
       how: skill ? 'art' : 'basic',
       art: skill ? id : null,
+      fresh: t.hp >= t.maxHp, // 一擊斃命: the blow began on a piece at full 氣血
       combo: !!(f.plan.spentMark || f.plan.spentPoison),
       answered: !!art?.answer && strikeFactor(s, u, art, t).notes.some((n) => n.startsWith('破招'))
     };
@@ -3238,6 +3289,15 @@ function resolve(s, u, t, skill) {
       effects.push([v.id, '−' + dealt]);
       log(s, 'combat', '受到氣勁波及，損失 ' + dealt + ' 點氣血。', unitDetails(v).name);
       if (!ally(v)) wakePost(s, v, true);
+    }
+    for (const hit of f.roar || []) {
+      const v = find(s, hit.id);
+      if (!v || !living(v)) continue;
+      const lost = Math.min(hit.amount, v.hp - 1);
+      if (lost <= 0) continue;
+      v.hp -= lost;
+      effects.push([v.id, '−' + lost]);
+      log(s, 'combat', '被' + art.name + '震得氣血翻湧，損失 ' + lost + ' 點氣血。', unitDetails(v).name);
     }
     // The board ends the moment it is won: nothing that comes after the blow can lose it.
     if (!s.result && KIND_RULES[boardKind(s)].won(s)) check(s);
@@ -3346,9 +3406,82 @@ function consume(s, u, id) {
   log(s, 'item', '服用' + item.name + '，' + parts.join('，') + '。', unitDetails(u).name);
   return true;
 }
+// ── Thrown items and revival (0.70; the producer, 2026-11-28: the player uses them) ─────────
+// As with medicine, it is the player, not a hero, who uses an item in battle, and it costs no
+// hero a move or an action: a thrown item (`throw`) lands on any enemy on the board; 九轉熊蛇丸
+// (`revive`) raises any fallen hero but the leader. A thrown item's numbers grow with the fielded
+// heroes' average level, as a hero's poison grows with his own.
+const itemsUsable = (s) =>
+  (!s.run?.scene || s.run.scene === 'fight') && !s.result && s.phase === 'ally' && !s.run?.deploying;
+function throwTargets(s, id) {
+  if (!ITEMS[id]?.throw || !(s.stock[id] > 0) || !itemsUsable(s)) return [];
+  return enemies(s).filter((t) => living(t) && !isProp(t));
+}
+const teamLevel = (s) => {
+  const team = party(s).filter(living);
+  return team.length ? Math.round(team.reduce((n, u) => n + (u.level || 1), 0) / team.length) : 1;
+};
+function throwPlan(s, t, id) {
+  const it = ITEMS[id].throw,
+    boss = unitDetails(t).rank === 'boss';
+  if (it.freeze) return { freeze: !(boss && t.lastFreezeRound === s.round - 1) };
+  const blast = grownPoison({ side: 'ally', level: teamLevel(s) }, it.blast);
+  return { blast, splash: Math.round(blast * it.splash) };
+}
+function throwItem(s, t, id) {
+  if (!throwTargets(s, id).includes(t)) return false;
+  const plan = throwPlan(s, t, id),
+    name = unitDetails(t).name,
+    effects = [];
+  s.stock[id]--;
+  if ('freeze' in plan) {
+    if (plan.freeze) {
+      putEffects(s, t, t, [{ kind: 'freeze', power: 1, turns: 1 }], effects);
+      t.lastFreezeRound = s.round;
+      log(s, 'item', '擲出' + ITEMS[id].name + '，' + name + '睜不開眼，定身一回合。', '行囊');
+    } else log(s, 'item', '擲出' + ITEMS[id].name + '，' + name + '已換氣，避了開去。', '行囊');
+  } else {
+    // 霹靂雷火彈: the blast on the one it lands on, and four tenths on every piece beside it, heroes too.
+    const near = s.units.filter((v) => v !== t && living(v) && !isProp(v) && distance(v, t) === 1);
+    blowing({ how: 'item' }, () => {
+      wound(s, t, plan.blast, null);
+      for (const v of near) wound(s, v, plan.splash, null);
+    });
+    log(s, 'item', '擲出' + ITEMS[id].name + '，轟的一聲，' + name + '損失 ' + plan.blast + ' 點氣血，旁人各受 ' + plan.splash + ' 點。', '行囊');
+  }
+  check(s);
+  return true;
+}
+// 九轉熊蛇丸: a fallen hero rises with `revive` of his 氣血, and cannot act that round.
+function reviveTargets(s, id) {
+  if (!ITEMS[id]?.revive || !(s.stock[id] > 0) || !itemsUsable(s)) return [];
+  return party(s).filter((v) => !living(v) && v.id !== s.leader);
+}
+function revive(s, v, id) {
+  if (!reviveTargets(s, id).includes(v)) return false;
+  // Where he fell, or, if someone stands there now, the nearest free tile.
+  if (at(s, v.x, v.y)) {
+    const free = [];
+    for (let d = 1; d < 6 && !free.length; d++)
+      for (let dx = -d; dx <= d; dx++)
+        for (const dy of [d - Math.abs(dx), Math.abs(dx) - d]) {
+          const p = { x: v.x + dx, y: v.y + dy };
+          if (walkable(p.x, p.y, s.mapIndex) && !at(s, p.x, p.y)) free.push(p);
+        }
+    free.sort((a, b) => a.y - b.y || a.x - b.x);
+    if (!free.length) return false;
+    Object.assign(v, free[0]);
+  }
+  s.stock[id]--;
+  v.hp = Math.max(1, Math.round(v.maxHp * ITEMS[id].revive));
+  v.conditions = {};
+  v.acted = true;
+  log(s, 'item', unitDetails(v).name + '服下' + ITEMS[id].name + '，緩緩站起，氣血回到 ' + v.hp + '。', '行囊');
+  return true;
+}
 function equip(s, u, id) {
   const item = ITEMS[id];
-  if (!canOutfit(s, u) || !item || item.kind === 'use' || (item.owner && item.owner !== u.id))
+  if (!canOutfit(s, u) || !item || !['weapon', 'gear'].includes(item.kind) || (item.owner && item.owner !== u.id))
     return false;
   const slot = item.kind === 'weapon' ? 'weapon' : 'gear',
     old = u[slot];
@@ -3566,10 +3699,12 @@ function winsIfFalls(s, ids) {
 // ── Facts a secondary objective reads (journey.js SIDE_KINDS) ────────────
 // `s.tally` is kept from the moment a run's board is set up; a game without one records nothing.
 const blankTally = () => ({
-  falls: [], // every enemy fall, in order: { id, by, how, art, combo, answered, round, phase }
+  falls: [], // every enemy fall, in order: { id, by, how, art, combo, answered, fresh, round, phase }
   doses: 0, // medicine taken in the fight scene, deployment included
   leaderHurt: 0, // 氣血 the leader lost to enemies
   fired: {}, // villain behaviours that happened: { mirror, mend, herbs }
+  endured: [], // heroes whose 護身寶衣 has held a felling blow this board
+  chestLost: false, // 奪寶: an enemy reached the chest first
   crossed: false // a wave piece stood inside the secondary's holdLine zone
 });
 // What the blow being resolved is, for the fall it may cause: set just before its wounds, put
@@ -3591,6 +3726,7 @@ function noteFall(s, u, source) {
     art: blowNow.art ?? null,
     combo: !!blowNow.combo,
     answered: !!blowNow.answered,
+    fresh: !!blowNow.fresh,
     round: s.round,
     phase: s.phase
   });
@@ -3604,6 +3740,12 @@ const inZone = (zone, p) =>
 // Where an enemy came to stand: a wave piece inside the secondary's line, a fleeing master on herbs.
 function noteStanding(s, u) {
   const side = s.run?.side;
+  // 奪寶: an enemy who stands on the chest first takes it.
+  const chest = side?.kind === 'chest' && !ally(u) && living(u) ? unclaimedObjectiveTile(s) : null;
+  if (chest && distance(u, chest) === 0) {
+    s.tally.chestLost = true;
+    log(s, 'story', '搶走了寶箱。', unitDetails(u).name);
+  }
   if (s.tally && side?.kind === 'holdLine' && u.enteredRound != null && living(u) && inZone(side.zone, u))
     s.tally.crossed = true;
   if (fleeing(s, u) && tileInfo(u.x, u.y, s.mapIndex)?.heal) noteFired(s, 'herbs');
@@ -4498,7 +4640,13 @@ function nextRound(s) {
       continue;
     }
     const poison = u.conditions?.poison;
+    // 中毒: the layers still running bite once, together; the newest layer's caster is credited.
     if (poison) {
+      poison.layers = poisonLayers(poison).filter((l) => l.through >= s.round);
+      poison.power = poisonNow(poison, s.round); // each layer decays (rules/poison.js)
+      poison.source = poison.layers.at(-1)?.source ?? poison.source;
+    }
+    if (poison?.power > 0) {
       const amount = blowing({ how: 'poison' }, () =>
         wound(s, u, afterWard(poison.power, wardPercent(s, u)), find(s, poison.source))
       );
@@ -4540,4 +4688,5 @@ function nextRound(s) {
 }
 
 export { stageOf, stageNote, traitStage, YOUTH_ID, ROSTER, LAST_MAP, hasFour, fixedSlots, castBoard, armOf, answers, guestLine, spent, wound, ARM_NAMES, arrayHolds, topStriker };
+export { throwTargets, throwPlan, throwItem, reviveTargets, revive, endures, markerName, noteStanding };
 export { charmed, sideOf, immuneTo, holdsFire, drainOf, controlPlan, isProp, propKind, props, hostile, boardKind, propUnit, propUnits, holdLeft, brokenKeep, OBJECT_NOTE, announcedWaves, refKey, pieceLines, traitEdge, stanceHolds, KIND_RULES, objectiveLeft, winsIfFalls, wavesLeft, scheduleWaves, waveList, entryTile, arrivalGhosts, pendingWaves, arrive, announce, blankTally, inZone, SLOTS, NUMERALS, slotId, refId, pieceKey, LEGACY_BOARD, boardOf, masterIds, pieceDef, homeTile, stageRows, pieceUnit, boardLines, fleeing, mendPlan, lineVictim, wardShare, preference, traitsOf, holdOf, postTile, standCells, walkCells, signatureLines, strikeReachWhenDue, SIZE, FIELD_EDITION, LIMIT, MAX_ROUNDS, roundLimit, GROWTH, ORIGINAL_PARTY, PARTY, BOOKS, leader, key, distance, living, ally, at, find, party, company, commanderId, enemies, canAct, canPrepare, canOutfit, managesCompany, valid, terrainInfo, terrain, cover, walkable, ITEMS, TALENTS, DETAILS, encounterKeys, identifyEncounter, withMods, unitDetails, enemyTechnique, roundsToSignature, signatureDue, siphonPlan, reach, zoneAt, zoneTiles, layZone, standingLines, strikeReach, counterRatio, stanceCut, coverer, redirectOf, taunters, canGlide, glideField, glideMove, stopGlide, enemyTraitLines, STORIES, chapterScenes, makeUnit, startingHero, newGame, fitFormation, restoreGame, log, stat, artFor, rangeFor, commandDiscount, cost, artCost, basicFor, equippedArts, targetType, artReady, canPay, isSupport, canConfigure, reachable, movementPath, routeConnects, canMove, move, undo, affectedFriends, targetOK, PARTNERS, strikeFactor, priceNotes, guardNotes, attackPower, damage, healingPower, healing, healAmount, woundSelfLoss, formsFor, pushCell, wardEscorts, forecast, raiseLevel, settleExperience, exp, LEVEL_GAINS, GROWTH_PACES, GROWTH_PROFILES, growthOf, levelGain, objectiveTile, unclaimedObjectiveTile, holdObjective, resolve, waitUnit, canUseMedicine, consume, equip, transferEquipment, train, check, startEnemy, enemyAct, nextRound, medicineFor, seatOf, seatRow, seatNumbers, twinForm };

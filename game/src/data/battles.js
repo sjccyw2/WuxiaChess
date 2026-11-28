@@ -32,6 +32,22 @@
 const FINAL_MAP = 9;
 // The reward kinds a secondary may pay (journey.js settle).
 const SIDE_REWARDS = ['coins', 'points', 'manual'];
+// Each pool entry's `odds` (賠率, 1 to 3; the producer, 2026-11-28, Q-N171) is set from how often
+// the simulated player met it in 重劍境界 (`node tools/sim-battles.mjs --runs 200 --seed 1
+// --realm 3`, 2026-11-28): 80% or more 一賠一, 40% to 80% 一賠二, under 40% 一賠三. A met bet
+// pays its reward times the odds and as many 籌碼 (journey.js paySide). 留活口 (spareLife) on
+// 空山琴臺 and 襄陽殘垣 took the place of 親手了斷 there; measured the same way after the change it
+// was met 5% on 空山琴臺 (費彬 stands in the heroes' way) and 80% on 襄陽殘垣. The four kinds of
+// 0.69, measured the same way: 一擊斃命 54% on 紅楓驛, 6% on 絕情花徑; 後發制人 0% on both (the
+// simulated player never plays for a counter; kept at 一賠三, Q-N176); 絕技收官 84% on 寒玉石室, 71%
+// on 黑木繡閣. 借刀殺人 (0 of 6) was too hard: 隔山打牛 took its place (Q-N176), met 42% on 蘆花汀
+// and 32% on 桃花石陣. 毒發身亡 was tried with it and dropped (0 of 22).
+// 0.70: 奪寶 met about 40% on 襄陽殘垣 (38% and 43% at seeds 1 and 2: 一賠二) and 6–10% on 倒影天街, where
+// the chest stands beside the master's post (一賠三); 以寡敵眾 is 一賠三 by design (the simulated
+// player never benches a hero, so it was never met).
+// The four boards merged from main the same day (maps 16 to 19), measured the same way at seeds 1
+// and 2 together: 石樑溫家 親手了斷 47%, the rest 96–100%; 萬安寺 45–62%, 親手了斷 23%; 光明頂 領隊無傷
+// 89%, 全員生還 and 不假丹藥 47–53%, 親手了斷 32%; 俠客島 一回合連下兩人 59%, the rest 33–38%.
 
 const BATTLES = [
   // 0 青竹渡: the gentle first board; a wave lands behind the south bridge in round 3.
@@ -52,10 +68,10 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lamp', reward: 'coins' },
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'intact', reward: 'coins' },
-      { kind: 'holdLine', zone: { x: [0, 6] }, place: '西岸與兩座木橋', reward: 'manual' }
+      { kind: 'lamp', reward: 'coins', odds: 1 },
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 1 },
+      { kind: 'intact', reward: 'coins', odds: 1 },
+      { kind: 'holdLine', zone: { x: [0, 6] }, place: '西岸與兩座木橋', reward: 'manual', odds: 2 }
     ]
   },
   // 1 紅楓驛: a second lieutenant and a shield pair before the east courtyard.
@@ -69,10 +85,11 @@ const BATTLES = [
     ],
     waves: [],
     sides: [
-      { kind: 'spare', behaviour: 'mend', piece: 'lieutenant', reward: 'points' },
-      { kind: 'order', first: 'zhaoZhong', reward: 'coins' },
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'manual' },
-      { kind: 'noMedicine', reward: 'coins' }
+      { kind: 'spare', behaviour: 'mend', piece: 'lieutenant', reward: 'points', odds: 1 },
+      { kind: 'order', first: 'zhaoZhong', reward: 'coins', odds: 3 },
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'manual', odds: 2 },
+      { kind: 'noMedicine', reward: 'coins', odds: 1 },
+      { kind: 'oneBlow', reward: 'coins', odds: 2 }
     ]
   },
   // 2 蘆花汀: defeat everyone; six disciples crowd round their master.
@@ -87,10 +104,11 @@ const BATTLES = [
     ],
     waves: [],
     sides: [
-      { kind: 'double', reward: 'coins' },
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'combo', reward: 'manual' },
-      { kind: 'unhurt', reward: 'coins' }
+      { kind: 'double', reward: 'coins', odds: 1 },
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'combo', reward: 'manual', odds: 3 },
+      { kind: 'unhurt', reward: 'coins', odds: 1 },
+      { kind: 'splashFell', reward: 'points', odds: 2 }
     ]
   },
   // 3 聽雪棧: two monks come up behind the heroes in round 4.
@@ -110,10 +128,11 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'spare', behaviour: 'herbs', piece: 'master', reward: 'manual' },
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'noMedicine', reward: 'coins' },
-      { kind: 'swift', by: 5, reward: 'coins' }
+      { kind: 'spare', behaviour: 'herbs', piece: 'master', reward: 'manual', odds: 1 },
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'noMedicine', reward: 'coins', odds: 1 },
+      { kind: 'swift', by: 5, reward: 'coins', odds: 1 },
+      { kind: 'counterFell', reward: 'points', odds: 3 }
     ]
   },
   // 4 空山琴臺: keep the qin on its stone seat at the foot of the heroes' steps, through round 8
@@ -171,10 +190,11 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'order', first: 'lieutenant', reward: 'coins' },
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'holdLine', zone: { y: [0, 4] }, place: '琴臺北階', reward: 'manual' },
-      { kind: 'lamp', reward: 'coins' }
+      { kind: 'order', first: 'lieutenant', reward: 'coins', odds: 1 },
+      { kind: 'spareLife', target: 'lieutenant', reward: 'points', odds: 3 },
+      { kind: 'holdLine', zone: { y: [0, 4] }, place: '琴臺北階', reward: 'manual', odds: 1 },
+      { kind: 'lamp', reward: 'coins', odds: 2 },
+      { kind: 'fewer', reward: 'manual', odds: 3 }
     ]
   },
   // 5 桃花石陣: lighter snake slaves come up from the east stream every two rounds.
@@ -212,10 +232,11 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'unhurt', reward: 'coins' },
-      { kind: 'holdLine', zone: { x: [0, 8] }, place: '陣井以西', reward: 'manual' },
-      { kind: 'lamp', reward: 'coins' }
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'unhurt', reward: 'coins', odds: 1 },
+      { kind: 'holdLine', zone: { x: [0, 8] }, place: '陣井以西', reward: 'manual', odds: 1 },
+      { kind: 'lamp', reward: 'coins', odds: 1 },
+      { kind: 'splashFell', reward: 'manual', odds: 3 }
     ]
   },
   // 6 襄陽殘垣: keep the city's war drum through round 9 in the passage below the wall, where the
@@ -261,12 +282,13 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'intact', reward: 'coins' },
-      { kind: 'double', reward: 'coins' },
+      { kind: 'spareLife', target: 'lieutenant', reward: 'points', odds: 1 },
+      { kind: 'intact', reward: 'coins', odds: 2 },
+      { kind: 'double', reward: 'coins', odds: 1 },
       // 南面甬道 (holdLine, y 9–12) stood here: with the drum at the passage's mouth it was the
       // primary over again, met every time the board was won.
-      { kind: 'unhurt', reward: 'manual' }
+      { kind: 'unhurt', reward: 'manual', odds: 2 },
+      { kind: 'chest', reward: 'coins', odds: 2 }
     ]
   },
   // 7 寒玉石室: the lean board, its four pieces only.
@@ -276,10 +298,11 @@ const BATTLES = [
     pieces: [],
     waves: [],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'noMedicine', reward: 'coins' },
-      { kind: 'unhurt', reward: 'coins' },
-      { kind: 'double', reward: 'manual' }
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'noMedicine', reward: 'coins', odds: 1 },
+      { kind: 'unhurt', reward: 'coins', odds: 1 },
+      { kind: 'double', reward: 'manual', odds: 3 },
+      { kind: 'summitFinish', reward: 'manual', odds: 1 }
     ]
   },
   // 8 倒影天街: two masters, both must fall; a second blade pair when either is first at half.
@@ -303,10 +326,11 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'xianYu', reward: 'points' },
-      { kind: 'order', first: 'lieutenant', reward: 'coins' },
-      { kind: 'double', reward: 'manual' },
-      { kind: 'answer', hero: 'hero', reward: 'points' }
+      { kind: 'lastBlow', hero: '*', target: 'xianYu', reward: 'points', odds: 3 },
+      { kind: 'order', first: 'lieutenant', reward: 'coins', odds: 3 },
+      { kind: 'double', reward: 'manual', odds: 2 },
+      { kind: 'answer', hero: 'hero', reward: 'points', odds: 2 },
+      { kind: 'chest', reward: 'coins', odds: 3 }
     ]
   },
   // 9 無刻漏臺: the final board; break the two posts the star ropes are tied to, each guarded by a
@@ -341,12 +365,12 @@ const BATTLES = [
       // 不觸斗轉星移 (spare, behaviour 'mirror') stood here; the simulator never met it, since the
       // mirror stays charged until it turns a blow. It can return once 吸勁 can hold the mirror off
       // (ROADMAP 0.8).
-      { kind: 'intact', reward: 'manual' },
+      { kind: 'intact', reward: 'manual', odds: 2 },
       // The last blow on 慕容博 stood here: the board ends when the second post falls, so it could
       // be met only by felling him first through his ward, and almost never was.
-      { kind: 'lastBlow', hero: '*', target: 'lieutenant', reward: 'coins' },
-      { kind: 'order', first: 'wanZhen', reward: 'coins' },
-      { kind: 'unhurt', reward: 'coins' }
+      { kind: 'lastBlow', hero: '*', target: 'lieutenant', reward: 'coins', odds: 3 },
+      { kind: 'order', first: 'wanZhen', reward: 'coins', odds: 2 },
+      { kind: 'unhurt', reward: 'coins', odds: 2 }
     ]
   },
   // Boards 10 to 14 are each built round one villain: he is the 局主, there is no lieutenant, and
@@ -370,10 +394,11 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lamp', reward: 'coins' },
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'intact', reward: 'coins' },
-      { kind: 'holdLine', zone: { y: [9, 11] }, place: '南灘', reward: 'manual' }
+      { kind: 'lamp', reward: 'coins', odds: 2 },
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'intact', reward: 'coins', odds: 1 },
+      { kind: 'holdLine', zone: { y: [9, 11] }, place: '南灘', reward: 'manual', odds: 1 },
+      { kind: 'fewer', reward: 'manual', odds: 3 }
     ]
   },
   // 11 絕情花徑: defeat everyone; 公孫止 before his stone house, six 網手 along both paths round
@@ -388,10 +413,11 @@ const BATTLES = [
     ],
     waves: [],
     sides: [
-      { kind: 'double', reward: 'coins' },
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'unhurt', reward: 'coins' },
-      { kind: 'noMedicine', reward: 'manual' }
+      { kind: 'double', reward: 'coins', odds: 1 },
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'unhurt', reward: 'coins', odds: 1 },
+      { kind: 'noMedicine', reward: 'manual', odds: 1 },
+      { kind: 'oneBlow', reward: 'coins', odds: 3 }
     ]
   },
   // 12 鐵掌溪灘: 裘千仞 crosses the stream as if it were dry ground; his men stand on the stepping
@@ -412,10 +438,11 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'intact', reward: 'coins' },
-      { kind: 'lamp', reward: 'coins' },
-      { kind: 'unhurt', reward: 'manual' }
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'intact', reward: 'coins', odds: 1 },
+      { kind: 'lamp', reward: 'coins', odds: 2 },
+      { kind: 'unhurt', reward: 'manual', odds: 1 },
+      { kind: 'counterFell', reward: 'points', odds: 3 }
     ]
   },
   // 13 西夏夜苑: 李秋水 before the hall steps, a guard pair before her and one on the bridge; two
@@ -436,10 +463,10 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'double', reward: 'manual' },
-      { kind: 'noMedicine', reward: 'coins' },
-      { kind: 'lamp', reward: 'coins' }
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'double', reward: 'manual', odds: 3 },
+      { kind: 'noMedicine', reward: 'coins', odds: 1 },
+      { kind: 'lamp', reward: 'coins', odds: 2 }
     ]
   },
   // 14 黑木繡閣: 東方不敗 before the small house, the guards each alone about the garden; two more
@@ -460,10 +487,11 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'intact', reward: 'manual' },
-      { kind: 'unhurt', reward: 'coins' },
-      { kind: 'lamp', reward: 'coins' }
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 3 },
+      { kind: 'intact', reward: 'manual', odds: 2 },
+      { kind: 'unhurt', reward: 'coins', odds: 2 },
+      { kind: 'lamp', reward: 'coins', odds: 2 },
+      { kind: 'summitFinish', reward: 'manual', odds: 2 }
     ]
   },
   // 15 谷底棋臺: the last board (world view §8.4). 求敗 stands at 天元 and is never felled: bring
@@ -526,10 +554,10 @@ const BATTLES = [
     ],
     waves: [],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'intact', reward: 'coins' },
-      { kind: 'double', reward: 'coins' },
-      { kind: 'noMedicine', reward: 'manual' }
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'intact', reward: 'coins', odds: 1 },
+      { kind: 'double', reward: 'coins', odds: 1 },
+      { kind: 'noMedicine', reward: 'manual', odds: 1 }
     ]
   },
   // 17 萬安寺: break the two cages by the east and west walls (破). The 玄冥二老 keep the pagoda
@@ -555,10 +583,10 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'intact', reward: 'manual' },
-      { kind: 'lastBlow', hero: '*', target: 'heBi', reward: 'points' },
-      { kind: 'unhurt', reward: 'coins' },
-      { kind: 'lamp', reward: 'coins' }
+      { kind: 'intact', reward: 'manual', odds: 2 },
+      { kind: 'lastBlow', hero: '*', target: 'heBi', reward: 'points', odds: 3 },
+      { kind: 'unhurt', reward: 'coins', odds: 2 },
+      { kind: 'lamp', reward: 'coins', odds: 2 }
     ]
   },
   // 18 光明頂: keep the sacred fire on its altar through round 8 (守), or fell both masters. 滅絕
@@ -588,10 +616,10 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'chengKun', reward: 'points' },
-      { kind: 'intact', reward: 'coins' },
-      { kind: 'noMedicine', reward: 'manual' },
-      { kind: 'unhurt', reward: 'coins' }
+      { kind: 'lastBlow', hero: '*', target: 'chengKun', reward: 'points', odds: 3 },
+      { kind: 'intact', reward: 'coins', odds: 2 },
+      { kind: 'noMedicine', reward: 'manual', odds: 2 },
+      { kind: 'unhurt', reward: 'coins', odds: 1 }
     ]
   },
   // 19 俠客島: the two envoys, both must fall. 張三 mends his side; 李四 goes after whoever struck
@@ -613,10 +641,10 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'unhurt', reward: 'coins' },
-      { kind: 'lastBlow', hero: '*', target: 'liSi', reward: 'points' },
-      { kind: 'double', reward: 'manual' },
-      { kind: 'noMedicine', reward: 'coins' }
+      { kind: 'unhurt', reward: 'coins', odds: 3 },
+      { kind: 'lastBlow', hero: '*', target: 'liSi', reward: 'points', odds: 3 },
+      { kind: 'double', reward: 'manual', odds: 2 },
+      { kind: 'noMedicine', reward: 'coins', odds: 3 }
     ]
   }
 ];

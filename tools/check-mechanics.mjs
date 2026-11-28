@@ -557,7 +557,7 @@ section('villain traits');
     '【坐鎮】守在（' + (spawn.x + 1) + '，' + (spawn.y + 1) + '）一格內；有俠客踏入攻擊範圍或受到攻擊後，才離位追擊。',
     '【化功】貼身打中他的俠客損失 8 點內力（截勁時無效）。',
     '【游擊】出手後退開至多 2 步，離俠客越遠越好。',
-    '【毒手】普攻令目標中毒，兩次毒發各損 2 氣血。',
+    '【毒手】普攻令目標中毒，毒發四次，首次損 2 氣血，此後逐次遞減。',
     '【偏好】專挑傷重者。'
   ];
   const sigLines = withTraits('chief', { sig: { reach: 3, extra: 'pin' } }, () => G.signatureLines(page, unit(page, 'chief')));
@@ -3407,8 +3407,8 @@ section('contact, banner, riders and wards');
       hero = put(s, 'hero', 4, 3);
     G.startEnemy(s);
     G.enemyAct(s, scout);
-    check('蛇毒: its plain strike poisons with 2 + ⌊stage/2⌋', hero.conditions?.poison?.power === 4 && hero.conditions.poison.through === s.round + 1);
-    check('its page says so', G.enemyTraitLines(s, scout).includes('【蛇毒】普攻令目標中毒，兩次毒發各損 4 氣血。'));
+    check('蛇毒: its plain strike poisons with 2 + ⌊stage/2⌋', hero.conditions?.poison?.power === 4 && hero.conditions.poison.through === s.round + 3);
+    check('its page says so', G.enemyTraitLines(s, scout).includes('【蛇毒】普攻令目標中毒，毒發四次，首次損 4 氣血，此後逐次遞減。'));
   });
 
   // Signature styles and riders, struck when due (board 0's master: round 3).
@@ -3433,7 +3433,7 @@ section('contact, banner, riders and wards');
   due('poison', { mods: {}, sig: { extra: 'wound' } }, (s) => put(s, 'hero', 4, 3), ({ s }) => {
     const c = unit(s, 'hero').conditions || {};
     check('poison with extra wound: poison and 內傷 both', c.poison?.power === 3 && c.wound?.power === 5);
-    check('its note names both', G.enemyTechnique(unit(s, 'chief'), s).note === '令目標中毒，兩次毒發各損 3 氣血，並受內傷：療傷減半，每次出手後自損 5 氣血，持續至下回合。');
+    check('its note names both', G.enemyTechnique(unit(s, 'chief'), s).note === '令目標中毒，毒發四次，首次損 3 氣血，此後逐次遞減，並受內傷：療傷減半，每次出手後自損 5 氣血，持續至下回合。');
   });
   due(
     'line',
@@ -3898,7 +3898,7 @@ for (const stage of [5, 6]) {
   check('stage ' + stage + ': 蛤蟆功 at 1.40; 靈蛇拳法 pins at 1.12', G.enemyTechnique(ou, s).factor === 1.4 && G.enemyTechnique(ke, s).style === 'pin' && G.enemyTechnique(ke, s).factor === 1.12);
   check('stage ' + stage + ': 歐陽鋒’s page', same(pageOf(s, ou).slice(1), ['【蓄勢反擊】蓄勢時原地不動，只打兩格內的人；兩格內打他，必遭全力還擊（免受還擊之招與截勁除外）。', '【半血變招 · 逆練】攻擊 ＋6、防禦 −4、移動 ＋1，絕技每兩回合一次，不再原地等待，見人就撲。']), JSON.stringify(pageOf(s, ou)));
   const venom = 2 + Math.floor(stage / 2);
-  check('stage ' + stage + ': the snake slaves’ page', [bow, scout].every((u) => same(G.enemyTraitLines(s, u), ['【蛇毒】普攻令目標中毒，兩次毒發各損 ' + venom + ' 氣血。'])), JSON.stringify(G.enemyTraitLines(s, bow)));
+  check('stage ' + stage + ': the snake slaves’ page', [bow, scout].every((u) => same(G.enemyTraitLines(s, u), ['【蛇毒】普攻令目標中毒，毒發四次，首次損 ' + venom + ' 氣血，此後逐次遞減。'])), JSON.stringify(G.enemyTraitLines(s, bow)));
   // Charged from round 2: he does not move, and the danger zone is his own tile's diamond.
   s.round = 2;
   check('stage ' + stage + ': charged in round 2, he is held to his tile', G.signatureDue(s, ou) && G.standCells(s, ou).length === 1);
@@ -3965,7 +3965,7 @@ section('board 7 寒玉石室: the venom that stops the healing');
   const [li, hong, bow, scout] = foesOf(s);
   check('李莫愁 and 洪凌波 have the spec’s numbers', same(numbersOf(li), [483, 70, 19, 4, 2]) && same(numbersOf(hong), [306, 65, 18, 3, 2]), numbersOf(li) + ' / ' + numbersOf(hong));
   check('冰魄銀針: poison 10 and 內傷, reach 3', G.enemyTechnique(li, s).power === 10 && G.enemyTechnique(li, s).extra === 'wound' && G.enemyTechnique(li, s).reach === 3);
-  check('李莫愁’s page', same(pageOf(s, li), ['令目標中毒，兩次毒發各損 10 氣血，並受內傷：療傷減半，每次出手後自損 5 氣血，持續至下回合。', '絕技射程 3 格。', '【偏好】專挑療傷者。']), JSON.stringify(pageOf(s, li)));
+  check('李莫愁’s page', same(pageOf(s, li), ['令目標中毒，毒發四次，首次損 10 氣血，此後逐次遞減，並受內傷：療傷減半，每次出手後自損 5 氣血，持續至下回合。', '絕技射程 3 格。', '【偏好】專挑療傷者。']), JSON.stringify(pageOf(s, li)));
   check('洪凌波’s post is (6,4), walkable', G.walkable(5, 3, 7) && same(G.enemyTraitLines(s, hong), ['【坐鎮】守在石頸北口（6，4）一格內，不離位。']), JSON.stringify(G.enemyTraitLines(s, hong)));
   check('the posts are ground the heroes can walk to', postsReachable(s));
   check('the rank and file are 赤練門下', G.unitDetails(bow).name === '赤練門下' && G.unitDetails(scout).name === '赤練門下');
@@ -4379,7 +4379,7 @@ section('battle data');
       return d && d.row && (!Object.keys(d.traits || {}).length || GISTS[id.split('#')[0]]);
     }));
     check('map ' + map + ': no holdLine zone holds an entry tile; holdLine only with waves', b.sides.filter((e) => e.kind === 'holdLine').every((e) => b.waves.length && b.waves.every((w) => w.pieces.every((p) => !G.inZone(e.zone, at2(p.at))))));
-    check('map ' + map + ': a pool of 3–4 secondaries (none on the last board), each a known kind and reward', (b.last ? b.sides.length === 0 : b.sides.length >= 3 && b.sides.length <= 4) && b.sides.every((e) => R.SIDE_KINDS[e.kind] && SIDE_REWARDS.includes(e.reward)));
+    check('map ' + map + ': a pool of 3–5 secondaries (none on the last board), each a known kind and reward', (b.last ? b.sides.length === 0 : b.sides.length >= 3 && b.sides.length <= 5) && b.sides.every((e) => R.SIDE_KINDS[e.kind] && SIDE_REWARDS.includes(e.reward)));
     check('map ' + map + ': no spare names a piece without that behaviour, no order names a master', b.sides.every((e) => e.kind !== 'order' || !b.masters.includes(e.first)) && b.sides.every((e) => e.kind !== 'spare' || ({ mend: 'lieutenant-1', herbs: 'snow', mirror: 'murong' }[e.behaviour] === (G.SLOTS.includes(e.piece) ? G.encounterKeys(map)[G.SLOTS.indexOf(e.piece)] : e.piece))));
     for (const key of G.encounterKeys(map)) if (Object.keys(G.DETAILS[key].traits || {}).length && !GISTS[key]) check('map ' + map + ': ' + key + ' has a gist', false);
   }
@@ -4943,8 +4943,23 @@ section('rewards and recruit');
   };
   let s = realBoard(0, 0);
   let b = win(s, { kind: 'intact', reward: 'coins' });
-  check('coins: 36 for the board and 24 for the secondary at stage 0', s.run.coins - b.coins === 36 + 24 && s.run.last.reward === 60 && same(s.run.last.side, { kind: 'intact', reward: 'coins', amount: 24, manual: null }));
-  check('…logged as the secondary’s reward', logged(s, '支線達成，賞銀 24 兩。', '支線'));
+  check('coins: 36 for the board and 24 for the secondary at stage 0', s.run.coins - b.coins === 36 + 24 && s.run.last.reward === 60 && same(s.run.last.side, { kind: 'intact', reward: 'coins', amount: 24, manual: null, odds: 1, chips: 1 }));
+  check('…logged as the secondary’s reward, with its 籌碼', logged(s, '支線達成，賞銀 24 兩，並得籌碼 1。', '支線'));
+  check('…and the run holds the 籌碼', s.run.chips === 1);
+  // 賠率 (the producer, 2026-11-28, Q-N171): a met bet pays its reward times the odds, and as many 籌碼.
+  s = realBoard(0, 0);
+  b = win(s, { kind: 'intact', reward: 'coins', odds: 3 });
+  check('一賠三: three times the silver and three 籌碼', s.run.coins - b.coins === 36 + 72 && s.run.last.side.amount === 72 && s.run.chips === 3);
+  s = realBoard(0, 0);
+  b = win(s, { kind: 'noMedicine', reward: 'points', odds: 2 });
+  check('一賠二 on points: two to each fielded hero standing', G.party(s).every((u, i) => u.sp - b.sp[i] === 3) && s.run.chips === 2);
+  s = realBoard(0, 0);
+  b = win(s, { kind: 'noMedicine', reward: 'manual', odds: 3 });
+  check('一賠三 on a manual: one 秘笈 into the store', s.run.manuals.length === b.manuals.length + 1 && FM.SECRET_MANUALS.includes(s.run.last.side.manual));
+  s = realBoard(0, 0);
+  b = win(s, { kind: 'noMedicine', reward: 'manual', odds: 2 });
+  check('一賠二 on a manual: two of the shelf’s', s.run.manuals.length === b.manuals.length + 2 && s.run.last.side.manuals.every((id) => !FM.SECRET_MANUALS.includes(id)));
+  check('every pool entry has odds of 1 to 3', BATTLES.every((board) => board.sides.every((e) => [1, 2, 3].includes(e.odds))));
   check('a win brings the next hero', !!s.run.last.recruit && s.run.pool.length === b.pool - 1);
   s = realBoard(0, 0);
   unit(s, 'medic').hp = 0;
@@ -4980,7 +4995,7 @@ section('rewards and recruit');
   s = realBoard(0, 0);
   b = win(s, { kind: 'noMedicine', reward: 'manual' });
   const got = s.run.last.side.manual;
-  check('manual: one manual into the store, named in the log', !!got && s.run.manuals.length === b.manuals.length + 1 && s.run.manuals.includes(got) && logged(s, '支線達成，《' + TECHNIQUES[got].name + '》一卷，已入公庫。', '支線'));
+  check('manual: one manual into the store, named in the log', !!got && s.run.manuals.length === b.manuals.length + 1 && s.run.manuals.includes(got) && logged(s, '支線達成，《' + TECHNIQUES[got].name + '》一卷，已入公庫，並得籌碼 1。', '支線'));
   const again = realBoard(0, 0);
   win(again, { kind: 'noMedicine', reward: 'manual' });
   check('…the same manual for the same run', again.run.last.side.manual === got);
@@ -4998,7 +5013,437 @@ section('rewards and recruit');
   const pool = s.run.pool.length;
   R.settle(s);
   check('a loss never recruits', !s.run.last.recruit && s.run.pool.length === pool);
-  check('rewardText says each kind', R.rewardText({ reward: 'coins' }, 3) === '賞銀 33 兩' && R.rewardText({ reward: 'points' }, 3) === '出陣生還的俠客各 1 武學點' && R.rewardText({ reward: 'points' }, 9) === '賞銀 51 兩' && R.rewardText({ reward: 'manual' }, 3) === '武譜一卷（入公庫）');
+  check('rewardText says each kind', R.rewardText({ reward: 'coins' }, 3) === '賞銀 33 兩，並得籌碼 1' && R.rewardText({ reward: 'points' }, 3) === '出陣生還的俠客各 1 武學點，並得籌碼 1' && R.rewardText({ reward: 'points' }, 9) === '賞銀 51 兩，並得籌碼 1' && R.rewardText({ reward: 'manual' }, 3) === '武譜一卷（入公庫），並得籌碼 1');
+  check('…and with odds', R.rewardText({ reward: 'coins', odds: 2 }, 3) === '賞銀 66 兩，並得籌碼 2' && R.rewardText({ reward: 'manual', odds: 3 }, 3) === '秘笈一卷（入公庫），並得籌碼 3' && R.rewardText({ reward: 'manual', odds: 2 }, 3) === '武譜兩卷（入公庫），並得籌碼 2');
+}
+
+section('珍品, 秘笈, the cups’ grades and 籌碼 (the producer, 2026-11-28, Q-N170)');
+{
+  // 鴛鴦刀: each gains 4 攻擊 and 4 防禦 with the other blade beside him, nothing apart.
+  let s = board(['hero', 'medic', 'guard'], 7);
+  const a = put(s, 'hero', 3, 3),
+    c = put(s, 'medic', 6, 3);
+  a.weapon = 'yuanBlade';
+  c.weapon = 'yangBlade';
+  const apart = [G.stat(a, 'atk', s), G.stat(a, 'def', s), G.stat(c, 'atk', s)];
+  put(s, 'medic', 4, 3);
+  check('鴛鴦刀: beside each other, each gains 4 攻擊 and 4 防禦', G.stat(a, 'atk', s) === apart[0] + 4 && G.stat(a, 'def', s) === apart[1] + 4 && G.stat(c, 'atk', s) === apart[2] + 4);
+  c.weapon = 'pine';
+  check('…and nothing beside a companion with another weapon', G.stat(a, 'atk', s) === apart[0]);
+  // 削鐵匕首: its basic attack passes half the target's 防禦.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const h = put(s, 'hero', 3, 3),
+    foe = G.enemies(s)[0];
+  Object.assign(foe, { x: 4, y: 3 });
+  foe.def = 30;
+  h.weapon = 'ironDagger';
+  const pierced = G.damage(h, foe, false, s.mapIndex, s);
+  G.ITEMS.ironDagger.pierce = 0;
+  const plain = G.damage(h, foe, false, s.mapIndex, s);
+  G.ITEMS.ironDagger.pierce = 0.5;
+  check('削鐵匕首: the basic attack passes half the target’s 防禦', pierced > plain, pierced + ' vs ' + plain);
+  // 莽牯朱蛤: poison never takes hold.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const w = unit(s, 'guard');
+  w.gear = 'scarletToad';
+  check('莽牯朱蛤: poison never takes hold of the wearer', BM.applyCondition(s, w, { kind: 'poison', power: 7, turns: 3 }, G.enemies(s)[0]) === false && !w.conditions?.poison);
+  BM.applyCondition(s, w, { kind: 'weak', power: 3, turns: 2 }, G.enemies(s)[0]);
+  check('…other conditions still do', !!w.conditions?.weak);
+  // 天山雪蓮: clears, then restores 40 and 40.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const m = unit(s, 'medic');
+  m.hp = 10;
+  m.mp = 0;
+  m.conditions = { poison: { power: 5, through: 9, source: 'x' } };
+  s.stock.snowLotus = 1;
+  check('天山雪蓮: clears every ailment, then 40 氣血 and 40 內力', G.consume(s, m, 'snowLotus') && m.hp === 50 && m.mp === 40 && !m.conditions.poison);
+  // 珍品 and 秘笈 are never on the shelf.
+  check('no 珍品 is in the shelf’s stock', FM.RARE_STOCK.length === 9 && FM.RARE_STOCK.every((id) => !FM.MARKET_STOCK[id]) && FM.SECRET_ITEMS.every((id) => !FM.MARKET_STOCK[id]));
+  check('…two of them tokens, which cannot be equipped', same(FM.TOKENS, ['loadedDice', 'ironToken']) && (() => { const c = board(['hero', 'medic', 'guard'], 7); c.stock.ironToken = 1; c.run.scene = 'prep'; return !G.equip(c, unit(c, 'hero'), 'ironToken'); })());
+  check('no 秘笈 can be on the shelf', FM.SECRET_MANUALS.length === 7 && FM.SECRET_MANUALS.every((id) => FM.manualStage(id) === Infinity));
+  // 獅子吼: hurts heroes within two of the striker, never below 1, and not one under 固守.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const roarer = put(s, 'hero', 3, 3),
+    near = put(s, 'medic', 2, 3),
+    held = put(s, 'guard', 3, 4),
+    t = G.enemies(s)[0];
+  Object.assign(t, { x: 5, y: 3 });
+  roarer.learned = ['lionRoar'];
+  roarer.slots = ['signature', 'lionRoar', null];
+  roarer.activeArt = 'lionRoar';
+  roarer.mp = roarer.maxMp;
+  held.conditions = { fortify: { power: 6, through: 9, source: 'guard' } };
+  near.hp = 5;
+  const f = G.forecast(roarer, t, true, s);
+  check('獅子吼: the forecast names the companions it hurts, the one under 固守 spared', f.roar.length === 1 && f.roar[0].id === 'medic' && f.roar[0].amount === 4 && f.notes.some((n) => n.startsWith('獅子吼')));
+  G.resolve(s, roarer, t, true);
+  check('…and they lose it, never below 1', near.hp === 1 && held.hp === held.maxHp);
+  // The cups: grades, the second lift and the paid table.
+  const camp = (stage = 0) => {
+    const c = realBoard(0, 0);
+    c.run.side = { kind: 'intact', reward: 'coins', odds: 1 };
+    for (const e of G.enemies(c)) e.hp = 0;
+    c.arrivals = {};
+    G.check(c);
+    R.settle(c);
+    c.run.scene = 'shop';
+    return c;
+  };
+  let grades = { common: 0, rare: 0, secret: 0 },
+    valid = true;
+  for (let n = 0; n < 400; n++) {
+    const c = camp();
+    c.run.seed = Math.imul(n + 1, 2654435761) >>> 0;
+    c.run.stage = n % 10;
+    const v = FM.makeVisit(c, true);
+    valid &&= FM.validVisit(v);
+    for (const id of v.cards) grades[FM.gradeOf(id)]++;
+  }
+  check('every table drawn is valid, its three things different', valid);
+  check('…and its cups are 常品, 珍品 and 秘寶, 珍品 more often than 秘寶', grades.common > grades.rare && grades.rare > grades.secret && grades.secret > 0, JSON.stringify(grades));
+  s = camp();
+  s.run.last.visit = null;
+  s.run.chips = 2;
+  check('開盅 needs 3 籌碼', !FM.canOpenTable(s) && !FM.openTable(s));
+  s.run.chips = 5;
+  check('…and with them opens a table, for 3', FM.openTable(s) && s.run.chips === 2 && s.run.last.visit?.paid === true && FM.validVisit(s.run.last.visit));
+  FM.coverBowls(s);
+  const before = JSON.stringify([s.stock, s.run.manuals]);
+  check('the first cup is free', FM.pickBowl(s, 0) && s.run.chips === 2 && JSON.stringify([s.stock, s.run.manuals]) !== before);
+  check('…the same cup cannot be lifted again', !FM.pickBowl(s, 0));
+  const got = s.run.last.visit.cards[s.run.last.visit.order[1]];
+  check('再揭一盅: another for 2 籌碼, and it is granted', FM.pickBowl(s, 1) && s.run.chips === 0 && s.run.last.visit.extra === 1 && (G.ITEMS[got] ? s.stock[got] > 0 : s.run.manuals.includes(got)));
+  s.run.chips = 9;
+  check('…once a table', !FM.canLiftAgain(s) && !FM.pickBowl(s, 2) && s.run.chips === 9);
+  check('…and the table still loads', FM.validVisit(s.run.last.visit));
+  // 留活口: open while the piece stands, failed once it falls, met at a win.
+  s = realBoard(0, 0);
+  s.run.side = { kind: 'spareLife', target: 'master', reward: 'coins', odds: 2 };
+  check('留活口: open while the piece stands', R.sideState(s) === 'open');
+  s.tally.falls.push({ id: G.refId(s.mapIndex, 'master'), by: 'hero', round: 1, phase: 'ally' });
+  check('…failed once it falls, and says so', R.sideState(s) === 'failed' && R.sideLost(s).endsWith('已倒下'));
+}
+
+section('second slice: 見好就收, 灌鉛骰子, 莊家運, 挑盤口, 玄鐵令, 連中 and four kinds (2026-11-28)');
+{
+  const camp = () => {
+    const c = realBoard(0, 0);
+    c.run.side = { kind: 'intact', reward: 'coins', odds: 1 };
+    for (const e of G.enemies(c)) e.hp = 0;
+    c.arrivals = {};
+    G.check(c);
+    R.settle(c);
+    c.run.scene = 'shop';
+    return c;
+  };
+  const table = (c, cards) => {
+    c.run.last.visit = { cards, order: [0, 1, 2], phase: 'hidden', pick: null };
+    return c.run.last.visit;
+  };
+  // 見好就收: the prize goes back; the cup at `at` holds the grade up, the other a pebble.
+  let s = camp();
+  let v = table(s, ['pine', 'remedy', 'fingerFlick']);
+  FM.pickBowl(s, 0);
+  const offer = FM.gambleOffer(s);
+  check('見好就收: offered after a 常品, for a 珍品 of its kind', offer?.stake === 'pine' && FM.gradeOf(offer.up) === 'rare' && G.ITEMS[offer.up].kind === 'weapon');
+  check('…staking takes the prize back', FM.gamble(s) && !(s.stock.pine > 0) && v.phase === 'gamble' && FM.validVisit(v));
+  check('…the staked cup cannot be lifted, nor a second for 籌碼', !FM.pickBowl(s, 0) && !FM.canLiftAgain(s));
+  const up = v.gamble.up;
+  check('…the right cup pays the grade up', FM.pickBowl(s, v.gamble.at) && v.gamble.won && s.stock[up] === 1 && v.phase === 'claimed' && FM.validVisit(v));
+  check('…once a table', !FM.gambleOffer(s) && !FM.gamble(s));
+  s = camp();
+  v = table(s, ['pine', 'remedy', 'fingerFlick']);
+  FM.pickBowl(s, 0);
+  FM.gamble(s);
+  const pebble = [1, 2].find((i) => i !== v.gamble.at);
+  check('…the other a pebble: nothing, and the stake is gone', FM.pickBowl(s, pebble) && !v.gamble.won && !(s.stock.pine > 0) && !(s.stock[v.gamble.up] > 0));
+  s = camp();
+  v = table(s, ['lionRoar', 'remedy', 'pine']);
+  FM.pickBowl(s, 0);
+  check('…never offered on a 秘寶', !FM.gambleOffer(s));
+  s = camp();
+  v = table(s, ['yuanBlade', 'remedy', 'pine']);
+  FM.pickBowl(s, 0);
+  check('…on a 珍品, for a 秘寶', FM.gradeOf(FM.gambleOffer(s)?.up) === 'secret');
+  s.stock.yuanBlade = 0;
+  check('…and not once the prize has left the store', !FM.gambleOffer(s));
+  // 灌鉛骰子
+  s = camp();
+  v = table(s, ['pine', 'remedy', 'fingerFlick']);
+  check('灌鉛骰子: none, no look', !FM.canPeek(s) && !FM.peekBowl(s, 1));
+  s.run.tokens = { loadedDice: 2 };
+  check('…with one, a look under a cup, the token spent', FM.peekBowl(s, 1) && v.peek === 1 && s.run.tokens.loadedDice === 1 && FM.validVisit(v));
+  check('…once a table', !FM.canPeek(s));
+  check('…a token prize goes to the run, not the store', (FM.grantLot(s, 'ironToken'), s.run.tokens.ironToken === 1 && !s.stock.ironToken));
+  // 莊家運
+  s = camp();
+  s.run.luck = 0;
+  v = table(s, ['pine', 'remedy', 'fingerFlick']);
+  FM.pickBowl(s, 0);
+  check('莊家運: a table with no 秘寶 lifted counts one', s.run.luck === 1);
+  s.run.luck = FM.LUCK_AT;
+  s.run.last.visit = null;
+  s.run.chips = 3;
+  FM.openTable(s);
+  check('…at ' + FM.LUCK_AT + ', the next table holds a 秘寶', s.run.last.visit.lucky && s.run.last.visit.cards.some((id) => FM.gradeOf(id) === 'secret') && FM.validVisit(s.run.last.visit));
+  FM.coverBowls(s);
+  const at = [0, 1, 2].find((i) => FM.gradeOf(s.run.last.visit.cards[s.run.last.visit.order[i]]) === 'secret');
+  FM.pickBowl(s, at);
+  check('…and lifting it starts the count again', s.run.luck === 0);
+  // 挑盤口 and 玄鐵令
+  s = realBoard(0, 0);
+  s.run.scene = 'prep';
+  s.run.status = 'battle';
+  R.dealSides?.(s);
+  const opts = R.drawSides(s);
+  s.run.sideOptions = opts;
+  s.run.side = opts[0];
+  check('挑盤口: two bets offered, the first taken', opts.length === 2 && !R.sameSide(opts[0], opts[1]));
+  check('…the other can be taken before the fight', R.chooseSide(s, 1) && R.sameSide(s.run.side, opts[1]));
+  s.run.scene = 'fight';
+  check('…not once it begins', !R.chooseSide(s, 0));
+  s.run.scene = 'prep';
+  check('玄鐵令: none, no swap', !R.canSwapSides(s));
+  s.run.tokens = { ironToken: 1 };
+  check('…with one, the two bets go back and others come', R.swapSides(s) && s.run.sideOptions.every((e) => !opts.some((o) => R.sameSide(o, e))) && s.run.tokens.ironToken === 0 && R.sameSide(s.run.side, s.run.sideOptions[0]));
+  s.run.tokens.ironToken = 1;
+  check('…once a board', !R.canSwapSides(s));
+  // 連中
+  const winBet = (c, met) => {
+    c.run.side = { kind: 'intact', reward: 'coins', odds: 1 };
+    if (!met) unit(c, 'medic').hp = 0;
+    for (const e of G.enemies(c)) e.hp = 0;
+    c.arrivals = {};
+    G.check(c);
+    R.settle(c);
+  };
+  s = realBoard(0, 0);
+  s.run.streak = 2;
+  winBet(s, true);
+  check('連中: the third bet met in a row brings a gift, and the count starts again', s.run.streak === 0 && !!s.run.last.gift && (s.run.last.gift === 'sutra' ? s.run.chronicle.sutras?.length === 1 : FM.TOKENS.includes(s.run.last.gift) ? s.run.tokens[s.run.last.gift] === 1 : G.ITEMS[s.run.last.gift] ? s.stock[s.run.last.gift] >= 1 : s.run.manuals.includes(s.run.last.gift)));
+  s = realBoard(0, 0);
+  s.run.streak = 2;
+  winBet(s, false);
+  check('…a bet missed ends the run of them', s.run.streak === 0 && !s.run.last.gift);
+  // Four kinds, read from the fall record.
+  s = realBoard(0, 0);
+  const master = G.refId(s.mapIndex, 'master');
+  const fall = (f) => s.tally.falls.push({ id: master, by: 'hero', how: 'basic', art: null, round: 1, phase: 'ally', ...f });
+  s.run.side = { kind: 'oneBlow', reward: 'coins', odds: 2 };
+  fall({ fresh: false });
+  check('一擊斃命: open on a fall from below full', R.sideState(s) === 'open');
+  fall({ fresh: true });
+  check('…met on one from full', R.sideState(s) === 'met');
+  s.tally.falls = [];
+  s.run.side = { kind: 'counterFell', reward: 'points', odds: 2 };
+  fall({ how: 'counter' });
+  check('後發制人: met by a hero’s counter', R.sideState(s) === 'met');
+  s.tally.falls = [];
+  s.run.side = { kind: 'splashFell', reward: 'manual', odds: 2 };
+  fall({ how: 'basic' });
+  check('隔山打牛: open on a fall to the blow itself', R.sideState(s) === 'open');
+  fall({ how: 'splash' });
+  check('…met by a hero’s splash', R.sideState(s) === 'met');
+  s.tally.falls = [];
+  s.run.side = { kind: 'summitFinish', reward: 'manual', odds: 2 };
+  fall({ how: 'art', art: 'sevenInjuries' });
+  check('絕技收官: failed when the master falls to anything else', R.sideState(s) === 'failed');
+  s.tally.falls = [];
+  fall({ how: 'art', art: 'dragonReserve' });
+  check('…met when he falls to a 成名絕技', R.sideState(s) === 'met');
+  // The fall record: fresh and turned are written by the rules.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const h = put(s, 'hero', 3, 3),
+    foe = G.enemies(s)[0];
+  Object.assign(foe, { x: 4, y: 3, hp: 1, maxHp: 1 });
+  G.resolve(s, h, foe, false);
+  check('a fall from full 氣血 in one blow is marked fresh', s.tally.falls.at(-1)?.fresh === true);
+}
+
+section('poison: layers, growth with the hero, 引爆餘毒 without a cap (0.71; Q-N177 to Q-N179)');
+{
+  let s = board(['hero', 'medic', 'guard'], 7);
+  const foe = G.enemies(s)[0],
+    medic = unit(s, 'medic');
+  foe.hp = foe.maxHp = 999;
+  const lay = (power, turns, by = medic) => BM.applyCondition(s, foe, { kind: 'poison', power, turns }, by);
+  lay(7, 2);
+  lay(7, 3);
+  lay(5, 1);
+  check('poisons stack in layers, this round’s bite their sum, each lasting twice its turns', BM.poisonLayers(foe.conditions.poison).length === 3 && foe.conditions.poison.power === 19 && foe.conditions.poison.through === s.round + 5);
+  for (let i = 0; i < 30; i++) lay(1, 3);
+  check('…with no cap', BM.poisonLayers(foe.conditions.poison).length === 33);
+  s = board(['hero', 'medic', 'guard'], 7);
+  const f2 = G.enemies(s)[0];
+  f2.hp = f2.maxHp = 999;
+  BM.applyCondition(s, f2, { kind: 'poison', power: 8, turns: 1 }, unit(s, 'medic')); // bites 8, 4
+  BM.applyCondition(s, f2, { kind: 'poison', power: 12, turns: 2 }, unit(s, 'hero')); // bites 12, 9, 6, 3
+  const tick = () => {
+    s.phase = 'enemy';
+    for (const e of G.enemies(s)) e.acted = true;
+    G.nextRound(s);
+  };
+  tick();
+  check('the layers bite once, together, credited to the newest layer’s caster', f2.hp === 999 - 20 && f2.conditions.poison.source === 'hero');
+  tick();
+  check('…each less by an equal step each round (8, 4 and 12, 9, 6, 3)', f2.hp === 999 - 20 - 13);
+  tick();
+  tick();
+  check('…and each layer ends on its own', f2.hp === 999 - 20 - 13 - 6 - 3 && !f2.conditions?.poison);
+  // Growth: poison a hero lays × (1 + level ÷ 5); an enemy's keeps its numbers.
+  const h = { ...G.startingHero('medic'), side: 'ally', level: 5 };
+  check('a level-5 hero’s 7 is 14, a level-10 hero’s 21', BM.grownPoison(h, 7) === 14 && BM.grownPoison({ ...h, level: 10 }, 7) === 21 && BM.grownPoison({ side: 'enemy', level: 10 }, 7) === 7);
+  // 引爆餘毒: every layer's bites still to come, no cap; the poison is spent.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const hero = put(s, 'hero', 3, 3),
+    t3 = G.enemies(s)[0];
+  Object.assign(t3, { x: 4, y: 3, hp: 999, maxHp: 999 });
+  hero.weapon = 'frost';
+  for (const [p, n] of [[20, 3], [20, 3], [20, 2]]) BM.applyCondition(s, t3, { kind: 'poison', power: p, turns: n }, unit(s, 'medic'));
+  const f = G.forecast(hero, t3, false, s);
+  // Layers of 20 for 3 turns last 6 and bite 20, 17, 13, 10, 7, 3 (70); for 2, 4: 20, 15, 10, 5 (50).
+  check('引爆餘毒: every layer’s poison to come, no cap (70 + 70 + 50)', f.notes.includes('餘毒轉成 190 威力'), f.notes.join(' / '));
+  G.resolve(s, hero, t3, false);
+  check('…and the poison is spent', !t3.conditions?.poison);
+  // A cure clears every layer; 莽牯朱蛤 keeps every layer off.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const m = unit(s, 'medic');
+  m.hp = 10;
+  BM.applyCondition(s, m, { kind: 'poison', power: 3, turns: 3 }, G.enemies(s)[0]);
+  BM.applyCondition(s, m, { kind: 'poison', power: 3, turns: 3 }, G.enemies(s)[0]);
+  s.stock.nineFlowerPill = 1;
+  check('a cure clears every layer', G.consume(s, m, 'nineFlowerPill') && !m.conditions.poison);
+  // A poison saved before layers is one layer.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const old = G.enemies(s)[0];
+  old.hp = old.maxHp = 999;
+  old.conditions = { poison: { power: 6, through: s.round + 1, source: 'medic' } };
+  BM.applyCondition(s, old, { kind: 'poison', power: 4, turns: 2 }, unit(s, 'medic'));
+  check('a poison saved before layers reads as one layer', BM.poisonLayers(old.conditions.poison).length === 2 && old.conditions.poison.power === 10);
+  check('the board names the layers: 中毒 ×2', BM.activeEffects(old, s.round)[0].startsWith('中毒 ×2'));
+}
+
+section('third slice: endure, thrown items, revival, 奪寶, 以寡敵眾, 四十二章經 and 秘笈 (0.70)');
+{
+  // 護身寶衣: once a board, a felling blow leaves 1 氣血.
+  let s = board(['hero', 'medic', 'guard'], 7);
+  const g = unit(s, 'guard'),
+    foe = G.enemies(s)[0];
+  g.gear = 'treasureVest';
+  g.hp = 20;
+  G.wound(s, g, 50, foe);
+  check('護身寶衣: a felling blow leaves 1 氣血', g.hp === 1 && s.tally.endured.includes('guard'));
+  g.hp = 20;
+  G.wound(s, g, 50, foe);
+  check('…once a board', !G.living(g));
+  // 龜息功 (護主): cast on a companion within two, the leader too; until the enemies have gone every
+  // felling blow leaves him at 1, and he lies still.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const caster = put(s, 'medic', 3, 3),
+    m = put(s, 'hero', 4, 3); // the leader
+  caster.learned = ['turtleBreath'];
+  caster.slots = ['signature', 'turtleBreath', null];
+  caster.activeArt = 'turtleBreath';
+  caster.mp = caster.maxMp;
+  check('龜息功: it reaches a companion, the leader among them', G.targetOK(s, caster, m, true) && m.id === s.leader);
+  G.resolve(s, caster, m, true);
+  check('…龜息 and 定身 on him, not on the caster', !!m.conditions?.endure && !!m.conditions?.freeze && !caster.conditions?.endure);
+  m.hp = 9;
+  G.wound(s, m, 40, G.enemies(s)[0]);
+  G.wound(s, m, 40, G.enemies(s)[0]);
+  check('…every felling blow leaves 1 while it lasts', m.hp === 1);
+  // 蛤蟆功: only from where the hero began the turn.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const toad = unit(s, 'hero');
+  toad.learned = ['toadPower'];
+  toad.slots = ['signature', 'toadPower', null];
+  check('蛤蟆功: ready before a move', G.artReady(s, toad, 'toadPower').ok);
+  toad.moved = true;
+  check('…not after one', !G.artReady(s, toad, 'toadPower').ok);
+  // 石灰包 and 霹靂雷火彈 (the producer, 2026-11-28): the player throws them at any enemy, and no hero
+  // spends a move or an action.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const h = unit(s, 'hero'),
+    far = G.enemies(s)[2];
+  s.stock.limeBag = 2;
+  check('石灰包: any enemy on the board can be hit', G.throwTargets(s, 'limeBag').includes(far));
+  check('…it holds him a round, and no hero has acted', G.throwItem(s, far, 'limeBag') && !!far.conditions?.freeze && !h.acted && s.stock.limeBag === 1);
+  s = board(['hero', 'medic', 'guard'], 7);
+  const open = (x, y) => G.walkable(x, y, s.mapIndex) && !G.at(s, x, y);
+  const spot = (() => {
+    for (let y = 1; y < 11; y++) for (let x = 3; x < 11; x++) if (open(x, y) && open(x + 1, y)) return { x, y };
+  })();
+  const target = G.enemies(s)[0];
+  Object.assign(target, { x: spot.x, y: spot.y, hp: 500, maxHp: 500 });
+  const beside = put(s, 'medic', spot.x + 1, spot.y);
+  s.stock.thunderBomb = 1;
+  const level = Math.round(G.party(s).reduce((n, u) => n + u.level, 0) / G.party(s).length);
+  const plan = G.throwPlan(s, target, 'thunderBomb'),
+    before = beside.hp;
+  check('霹靂雷火彈: 30 grown with the fielded heroes’ average level, four tenths beside', plan.blast === Math.round(30 * (1 + level / 5)) && plan.splash === Math.round(plan.blast * 0.4));
+  G.throwItem(s, target, 'thunderBomb');
+  check('…the blast takes it, defence or not, and a hero beside is hurt too', target.hp === 500 - plan.blast && beside.hp === before - plan.splash);
+  // 九轉熊蛇丸: any fallen hero but the leader rises with three tenths; he cannot act that round.
+  s = board(['hero', 'medic', 'guard'], 7);
+  const down = unit(s, 'guard');
+  down.hp = 0;
+  s.stock.bearPill = 1;
+  check('九轉熊蛇丸: any fallen hero but the leader is listed', same(G.reviveTargets(s, 'bearPill'), [down]));
+  check('…and rises with three tenths, unable to act that round', G.revive(s, down, 'bearPill') && down.hp === Math.round(down.maxHp * 0.3) && down.acted && s.stock.bearPill === 0);
+  s = board(['hero', 'medic', 'guard'], 7);
+  const down2 = put(s, 'guard', 4, 3);
+  down2.hp = 0;
+  put(s, 'hero', 4, 3); // someone stands where he fell
+  s.stock.bearPill = 1;
+  check('…on the nearest free tile when his own is taken', G.revive(s, down2, 'bearPill') && !(down2.x === 4 && down2.y === 3) && G.distance(down2, { x: 4, y: 3 }) === 1);
+  // 奪寶: open it first, or an enemy takes it.
+  s = realBoard(0, 0);
+  s.run.side = { kind: 'chest', reward: 'coins', odds: 2 };
+  const tile = G.objectiveTile(s);
+  check('奪寶: the chest stands on the lamp’s tile, named 寶箱', !!tile && G.markerName(s) === '寶箱');
+  const opener = unit(s, s.leader);
+  Object.assign(opener, tile);
+  G.waitUnit(s, opener);
+  check('…a hero who ends there opens it', s.run.marked === true && R.sideState(s) === 'met');
+  s = realBoard(0, 0);
+  s.run.side = { kind: 'chest', reward: 'coins', odds: 2 };
+  const thief = G.enemies(s)[0];
+  Object.assign(thief, G.objectiveTile(s));
+  G.noteStanding(s, thief);
+  check('…an enemy who stands there first takes it', s.tally.chestLost && R.sideState(s) === 'failed' && !G.unclaimedObjectiveTile(s));
+  s = realBoard(0, 0);
+  s.run.side = { kind: 'chest', reward: 'coins', odds: 2 };
+  s.run.marked = true;
+  for (const e of G.enemies(s)) e.hp = 0;
+  s.arrivals = {};
+  G.check(s);
+  const stockBefore = JSON.stringify(s.stock);
+  R.settle(s);
+  check('…and it pays a 珍品 with the bet', FM.RARE_STOCK.includes(s.run.last.side.chest) && JSON.stringify(s.stock) !== stockBefore);
+  // 以寡敵眾: fewer on the board than could go.
+  s = realBoard(0, 0);
+  s.run.side = { kind: 'fewer', reward: 'manual', odds: 3 };
+  check('以寡敵眾: failed with everyone fielded', R.sideState(s) === 'failed');
+  const benched = G.party(s).filter((u) => u.id !== s.leader).at(-1);
+  s.units = s.units.filter((u) => u !== benched);
+  s.run.bench.push(benched);
+  check('…open with one on the bench', R.sideState(s) === 'open');
+  // 四十二章經: the next volume, into the profile; more 珍品 with each; the first table at eight.
+  s = realBoard(0, 0);
+  for (const e of G.enemies(s)) e.hp = 0;
+  s.arrivals = {};
+  G.check(s);
+  R.settle(s);
+  s.run.scene = 'shop';
+  FM.grantLot(s, 'sutra');
+  FM.grantLot(s, 'sutra');
+  check('四十二章經: each is the next volume, kept in the profile', same(s.run.chronicle.sutras, [1, 2]) && R.validProfile(s.run.chronicle));
+  s.run.chronicle.sutras = [1, 2, 3, 4, 5, 6, 7, 8];
+  check('…none is dealt once all eight are found', !FM.secretLots(s.run).includes('sutra'));
+  s.run.stage = 0;
+  const first = FM.makeVisit(s, true);
+  check('…and with all eight the run’s first table holds a 秘寶', first.cards.some((id) => FM.gradeOf(id) === 'secret'));
+  check('秘寶 items are dealt by the cups: 護身寶衣 and 九轉熊蛇丸', ['treasureVest', 'bearPill'].every((id) => FM.secretLots(s.run).includes(id) && FM.gradeOf(id) === 'secret'));
 }
 
 section('saves');
@@ -5464,7 +5909,7 @@ section('boards built round one villain');
     G.startEnemy(stand);
     G.enemyAct(stand, still);
     check('步裡藏毒: a blow struck from where it stood does not', !still.moved && target.hp < target.maxHp && !target.conditions?.poison);
-    check('步裡藏毒: its page says so', G.enemyTraitLines(stand, still).includes('【步裡藏毒】走動之後的普攻令目標中毒，兩次毒發各損 2 氣血；原地出手與還擊不帶毒。'));
+    check('步裡藏毒: its page says so', G.enemyTraitLines(stand, still).includes('【步裡藏毒】走動之後的普攻令目標中毒，毒發四次，首次損 2 氣血，此後逐次遞減；原地出手與還擊不帶毒。'));
   });
   troopAs({ snare: { power: 2, turns: 2 } }, () => {
     const s = board();
@@ -6228,12 +6673,13 @@ section('leader boons of the later ten');
   {
     const { s, lead, near, far, foe, other } = led('lingSu');
     const f = G.forecast(near, foe, false, s);
-    check('碧蠶毒蠱: the forecast poisons 4 for 2 rounds', same(f.effects.filter((e) => e.kind === 'poison'), [{ kind: 'poison', power: 4, turns: 2 }]) && f.notes.includes('碧蠶毒蠱 · 中毒 4，2 回合'), JSON.stringify(f.effects));
+    const v4 = BM.grownPoison(near, 4);
+    check('碧蠶毒蠱: the forecast poisons 4, grown with the striker, for 2 rounds', v4 === Math.round(4 * (1 + near.level / 5)) && same(f.effects.filter((e) => e.kind === 'poison'), [{ kind: 'poison', power: v4, turns: 2 }]) && f.notes.includes('碧蠶毒蠱 · 中毒 ' + v4 + '，4 回合，逐回合遞減'), JSON.stringify(f.effects));
     G.resolve(s, near, foe, false);
-    check('…and the strike does', foe.conditions.poison?.power === 4 && foe.conditions.poison.through === s.round + 1);
+    check('…and the strike does, for four rounds (twice its two)', foe.conditions.poison?.power === v4 && foe.conditions.poison.through === s.round + 3);
     teach(lead, defineArt({ poison: { power: 6, turns: 1 }, safe: true, mp: 2 }));
     const scout = put(s, 'scout', 3, 7);
-    check('an art’s own poison and the boon’s are one: the stronger, the longer', same(G.forecast(lead, scout, true, s).effects.filter((e) => e.kind === 'poison'), [{ kind: 'poison', power: 6, turns: 2 }]));
+    check('an art’s own poison and the boon’s are two layers (0.71)', same(G.forecast(lead, scout, true, s).effects.filter((e) => e.kind === 'poison'), [{ kind: 'poison', power: BM.grownPoison(lead, 6), turns: 1 }, { kind: 'poison', power: BM.grownPoison(lead, 4), turns: 2 }]));
     check('not eight tiles off', !G.forecast(far, other, false, s).effects.some((e) => e.kind === 'poison'));
     BM.applyCondition(s, scout, { kind: 'evade', power: 1, turns: 1 }, scout);
     check('not on a blow 閃身 makes miss, nor its line', !G.forecast(lead, scout, false, s).effects.length && !G.forecast(lead, scout, false, s).notes.some((n) => n.startsWith('碧蠶毒蠱')));

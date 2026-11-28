@@ -1,5 +1,7 @@
 import { seatsFor } from './formation.js';
 import { mapLayout } from '../data/terrain.js';
+import { WARES } from '../data/martial-arts.js';
+import { poisonLayers, poisonSpan, poisonNow, poisonLeft } from './poison.js';
 // Combat mastery is saved on the hero. Formation bonuses are derived from the living board.
 const COMMANDS = {
   hero: {
@@ -94,7 +96,7 @@ const COMMANDS = {
     stat: 'venom',
     power: 4,
     turns: 2,
-    text: '出手擊中的敵人中毒兩回合，每回合失去 4 氣血。',
+    text: '出手擊中的敵人中毒四回合，首回合失去 4 氣血起（隨出手者等級增長），此後逐回合遞減。',
     icon: 'leaf'
   },
   diYun: {
@@ -191,7 +193,8 @@ const CONDITION_NAMES = {
   immune: '金剛',
   freeze: '定身',
   mute: '閉穴',
-  charm: '受制'
+  charm: '受制',
+  endure: '龜息' // 龜息功 (0.70): a felling blow leaves 1 氣血
 };
 // Whether an art is aimed at a companion or at its caster (rules/game.js targetType says the same).
 const supportArt = (art) => art.target === 'ally' || art.target === 'self' || (!art.target && !!art.heal);
@@ -209,6 +212,9 @@ function effectsOf(art) {
     effects.push({ kind: art.debuff.stat === 'def' ? 'exposed' : 'weak', ...art.debuff });
   if (art.redirect) effects.push({ kind: 'redirect', power: art.redirect.cap, turns: 1 });
   if (supportArt(art)) for (const kind of GUARDS) if (art[kind]) effects.push(guardEffect(art, kind));
+  // 龜息功 (護主, the producer, 2026-11-28): until the enemies have gone, no blow fells the one it is
+  // cast on, and he lies still (定身).
+  if (art.endure) effects.push({ kind: 'endure', power: 1, turns: 1 }, { kind: 'freeze', power: 1, turns: 1 });
   // 定身, 閉穴 and 受制 as the art's page states them; the strike decides what a master takes, and
   // whether a 定身 with a setup lands (rules/game.js controlPlan).
   for (const kind of ['freeze', 'mute', 'charm'])
@@ -240,9 +246,12 @@ function selfEffectsOf(art) {
     for (const kind of GUARDS) if (art[kind]) effects.push(guardEffect(art, kind));
   return effects;
 }
-function effectDescription(kind, power, turns) {
+// `held`: a condition on a piece (its turns are those left); otherwise an effect about to be put on.
+function effectDescription(kind, power, turns, held = false) {
+  // A poison put on lasts POISON_SPAN times its turns and decays; one held says this round's bite.
+  if (kind === 'poison' && !held) turns = poisonSpan(turns);
   const effect = {
-    poison: '每回合失去 ' + power + ' 氣血',
+    poison: held ? '每回合失去 ' + power + ' 氣血，逐回合遞減' : '首回合失去 ' + power + ' 氣血，逐回合遞減',
     weak: '攻擊 −' + power,
     exposed: '防禦 −' + power,
     shield: '可吸收 ' + power + ' 傷害',
@@ -267,17 +276,31 @@ function effectDescription(kind, power, turns) {
     immune: '直接攻擊無功，不受其附帶之效',
     freeze: '不能移動、出手、施展絕技或還擊',
     mute: '不能出手、施展絕技或還擊，仍可移動',
-    charm: '倒戈，以普攻攻擊同夥'
+    charm: '倒戈，以普攻攻擊同夥',
+    endure: '被擊倒時留住 1 點氣血'
   };
   // 亂氣 stays until it bursts or the board ends; a count of rounds would mislead.
   const span = kind === 'backlash' ? '本局' : turns + ' 回合';
   return CONDITION_NAMES[kind] + ' · ' + effect[kind] + ' · ' + span;
 }
 function activeEffects(unit, round) {
-  return Object.entries(unit.conditions || {}).map(([kind, c]) =>
-    effectDescription(kind, c.power, Math.max(1, c.through - round + 1))
-  );
+  return Object.entries(unit.conditions || {}).map(([kind, c]) => {
+    const line = effectDescription(kind, kind === 'poison' ? poisonNow(c, round) : c.power, Math.max(1, c.through - round + 1), true);
+    // 中毒 ×3: the layers it holds (0.71).
+    const n = kind === 'poison' ? poisonLayers(c).length : 0;
+    return n > 1 ? line.replace(CONDITION_NAMES.poison, CONDITION_NAMES.poison + ' ×' + n) : line;
+  });
 }
+// ── Poison (0.71; the producer, 2026-11-28, Q-N177 to Q-N179) ─────────────
+// Every poison is a layer with its own damage and last round; at the end of each enemy turn the
+// layers still running bite once, together. There is no cap. `power` and `through` on the
+// condition are the layers' sum and the latest end, which the pages and rules read.
+// Poison a hero lays grows with the hero: × (1 + level ÷ 5). Enemies' poisons keep their numbers.
+const poisonGrowth = (u) => (u?.side === 'ally' ? 1 + (u.level || 1) / 5 : 1);
+const grownPoison = (u, power) => Math.round(power * poisonGrowth(u));
+const grownEffects = (u, effects) =>
+  effects.map((e) => (e.kind === 'poison' ? { ...e, power: grownPoison(u, e.power) } : e));
+
 function applyCondition(s, target, effect, caster) {
   if (target?.side === 'prop') return; // a board object takes no condition
   const { kind, power, turns } = effect;
@@ -285,8 +308,22 @@ function applyCondition(s, target, effect, caster) {
   const old = held[kind];
   // 金剛: a foe's blow puts nothing on its holder (its own and its companions' effects still do).
   if (held.immune && caster && caster !== target && caster.side !== target.side) return;
+  // 百毒不侵 (莽牯朱蛤): poison never takes hold of the wearer. False: nothing was put on.
+  if (kind === 'poison' && WARES[target.gear]?.antivenom) return false;
   const extra = ['haste', 'rally', 'fortify'].includes(kind) && target.acted ? 1 : 0;
   const through = s.round + turns - 1 + extra;
+  // 中毒: a layer of its own, lasting POISON_SPAN times as long and decaying (rules/poison.js); the
+  // newest layer's caster is credited with the bites.
+  if (kind === 'poison') {
+    const span = poisonSpan(turns);
+    const layers = [
+      ...poisonLayers(old).filter((l) => l.through >= s.round),
+      { power, through: s.round + span - 1, turns: span, source: caster.id }
+    ];
+    held.poison = { layers, power: 0, through: Math.max(...layers.map((l) => l.through)), source: caster.id };
+    held.poison.power = poisonNow(held.poison, s.round);
+    return true;
+  }
   const owner = old && old.power > power ? old.source : caster.id;
   // 亂氣 counts casts: each application adds a layer instead of keeping the stronger.
   held[kind] = {
@@ -304,4 +341,5 @@ function progress(unit, metric, delta) {
   if (unit?.mastery && delta > 0) unit.mastery[metric] = (unit.mastery[metric] || 0) + delta;
 }
 
+export { poisonLayers, poisonGrowth, grownPoison, grownEffects, poisonLeft };
 export { COMMANDS, HELD_KINDS, LINGER_KINDS, commandDescription, commandBonus, commandAura, leaderBoon, prepPost, CONDITION_NAMES, effectsOf, selfEffectsOf, effectDescription, activeEffects, applyCondition, blankRecord, progress };

@@ -1,6 +1,7 @@
 import { WAKES, closingFor } from '../data/wake-tale.js';
 import { random, shuffled } from './lots.js';
-import { makeOffers, makeVisit, validVisit, grantLot, bonusManual } from './ferry-market.js';
+import { chestLot } from './ferry-market.js';
+import { makeOffers, makeVisit, validVisit, grantLot, bonusManual, chipsOf, canOpenTable, TOKENS, tokensOf, STREAK_AT, giftLot, gradeOf, lotName, RARE_STOCK, SECRET_MANUALS, VISITOR, luckOf, LUCK_AT } from './ferry-market.js';
 import { seatsFor } from './formation.js';
 import { moveFacts } from './move-facts.js';
 import { ENCOUNTER_SCRIPT } from '../data/encounter-script.js';
@@ -183,6 +184,7 @@ function initialRun(ids, seed, legacy, realm) {
     formationOpen: true,
     marked: false,
     coins: 24 + Math.min(12, chronicle.embers) * 4,
+    chips: 0, // 籌碼: won at the 支線, spent at 三盅通吃 (the producer, 2026-11-28)
     bench: [],
     next: plusRun(chronicle) ? [...ids, G.YOUTH_ID] : [...ids],
     pool: shuffled(
@@ -282,6 +284,8 @@ function validProfile(p) {
     (p.finale == null || (Number.isSafeInteger(p.finale) && p.finale >= 0)) &&
     (p.ended == null || (Number.isSafeInteger(p.ended) && p.ended >= 0)) &&
     (p.missed == null || (Number.isSafeInteger(p.missed) && p.missed >= 0)) &&
+    // 四十二章經 (0.70): the volumes found, 1 to 8, kept across runs.
+    (p.sutras == null || uniqueMembers(p.sutras, [1, 2, 3, 4, 5, 6, 7, 8])) &&
     p.parcel?.stock &&
     Object.entries(p.parcel.stock).every(
       ([id, n]) => Object.hasOwn(G.ITEMS, id) && Number.isInteger(n) && n >= 0
@@ -414,7 +418,15 @@ function setUpBoard(s) {
   delete r.legacyBoard;
   G.scheduleWaves(s);
   s.tally = G.blankTally();
-  r.side = drawSide(s);
+  dealSides(s);
+}
+// 挑盤口 (the producer, 2026-11-28, Q-N170): two bets are offered and the first is taken unless the
+// player picks the other before the fight. `sideSwapped`: 玄鐵令 was used on this board.
+function dealSides(s) {
+  const r = s.run;
+  r.sideOptions = drawSides(s);
+  r.side = r.sideOptions[0] ?? null;
+  delete r.sideSwapped;
 }
 // A save from before boards had kinds. A board already in the fight finishes under its old rules
 // (its master, its four); one not yet fought is rebuilt with its new pieces. Nothing is logged:
@@ -454,7 +466,17 @@ function tidyBoard(s) {
     if (Number.isInteger(due) && due >= s.round && due <= G.roundLimit(s) && waiting) s.arrivals[w.id] = due;
   }
   if (!validTally(s.tally)) s.tally = G.blankTally();
-  if (r.status === 'battle' && !validSide(s, r.side)) r.side = drawSide(s);
+  if (r.status === 'battle' && !validSide(s, r.side)) dealSides(s);
+  // Bets offered: each one of the pool, the one taken among them (a save from before has one).
+  if (
+    !Array.isArray(r.sideOptions) ||
+    r.sideOptions.length > 2 ||
+    !r.sideOptions.every((e) => validSide(s, e)) ||
+    (r.side && !r.sideOptions.some((e) => sameSide(e, r.side)))
+  )
+    r.sideOptions = r.side ? [r.side] : [];
+  if (r.sideSwapped !== true) delete r.sideSwapped;
+  if (r.last?.gift != null && !(RARE_STOCK.includes(r.last.gift) || SECRET_MANUALS.includes(r.last.gift))) delete r.last.gift;
   if (r.last?.side != null && typeof r.last.side !== 'object') delete r.last.side;
 }
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -564,6 +586,12 @@ function restoreRun(raw) {
     !['battle', 'camp', 'ended'].includes(r.status) ||
     !Number.isInteger(r.coins) ||
     r.coins < 0 ||
+    (r.chips != null && (!Number.isInteger(r.chips) || r.chips < 0)) ||
+    (r.luck != null && (!Number.isInteger(r.luck) || r.luck < 0)) ||
+    (r.streak != null && (!Number.isInteger(r.streak) || r.streak < 0)) ||
+    (r.tokens != null &&
+      (typeof r.tokens !== 'object' ||
+        !Object.entries(r.tokens).every(([id, n]) => TOKENS.includes(id) && Number.isInteger(n) && n >= 0))) ||
     !validProfile(r.chronicle) ||
     !Array.isArray(r.shop) ||
     !Array.isArray(r.manuals) ||
@@ -1271,6 +1299,93 @@ const SIDE_KINDS = {
     progress: (s) => (s.tally?.crossed ? '援軍已越線' : '援軍未越線'),
     lost: (s, side) => '援軍踏入' + side.place
   },
+  // ── 0.69 (the producer, 2026-11-28, Q-N170) ──
+  oneBlow: {
+    name: () => '一擊斃命',
+    sort: 'reach',
+    eligible: () => true,
+    detail: () => '以一記招式或普攻，擊倒一名氣血全滿的敵人。',
+    state: (s) => (s.tally?.falls.some((f) => f.by && f.fresh) ? 'met' : 'open'),
+    progress: () => '',
+    lost: () => ''
+  },
+  counterFell: {
+    name: () => '後發制人',
+    sort: 'reach',
+    eligible: () => true,
+    detail: () => '以還擊擊倒一名敵人。',
+    state: (s) => (s.tally?.falls.some((f) => f.by && f.how === 'counter') ? 'met' : 'open'),
+    progress: () => '',
+    lost: () => ''
+  },
+  // 隔山打牛 took the place of 借刀殺人 (a turned foe felling another), which was too hard (the
+  // producer, 2026-11-28, Q-N176). 毒發身亡 (a foe dead of a hero's poison) was tried beside it and
+  // dropped, never met: poison is to be looked at again (0.71).
+  splashFell: {
+    name: () => '隔山打牛',
+    sort: 'reach',
+    eligible: () => true,
+    detail: () => '以打在另一名敵人身上的餘勁（濺射、餘勁躍擊、貫穿）擊倒一名敵人。',
+    state: (s) => (s.tally?.falls.some((f) => f.by && f.how === 'splash') ? 'met' : 'open'),
+    progress: () => '',
+    lost: () => ''
+  },
+  summitFinish: {
+    name: () => '絕技收官',
+    sort: 'reach',
+    // 斬將 boards, with a hero in the line-up who has a 成名絕技.
+    eligible: (s) =>
+      G.boardKind(s) === 'slay' &&
+      lineup(s).some((u) => (u.learned || []).some((id) => TECHNIQUES[id]?.kind === 'refinement')),
+    detail: (s, side, map) => '以成名絕技擊倒' + masterNames(map, s ? G.boardOf(s) : G.castBoard(map)) + '。',
+    state: (s) => {
+      const masters = G.masterIds(s),
+        falls = (s.tally?.falls || []).filter((f) => masters.includes(f.id));
+      if (falls.some((f) => f.by && f.how === 'art' && TECHNIQUES[f.art]?.kind === 'refinement')) return 'met';
+      return falls.length >= masters.length ? 'failed' : 'open';
+    },
+    progress: () => '',
+    lost: () => '局主不是倒在成名絕技之下'
+  },
+  // ── 0.70 ──
+  // 奪寶: a chest on the lamp's tile (game.js objectiveTile); a hero who ends an action on it opens
+  // it, an enemy who stands on it first takes it. It holds a 珍品, paid with the bet (paySide).
+  chest: {
+    name: () => '奪寶',
+    sort: 'reach',
+    eligible: () => true,
+    detail: (s, side, map) => {
+      const tile = (s && G.objectiveTile(s)) || mapLayout(map).objective;
+      return '寶箱在第 ' + (tile.x + 1) + ' 列、第 ' + (tile.y + 1) + ' 行：搶在敵人之前，讓一名俠客在那一格結束行動，將它打開。箱裡是一件珍品。';
+    },
+    state: (s) => (s.run.marked ? 'met' : s.tally?.chestLost ? 'failed' : 'open'),
+    progress: (s) => (s.run.marked ? '寶箱已打開' : '寶箱未打開'),
+    lost: () => '敵人先搶走了寶箱'
+  },
+  // 以寡敵眾: field fewer heroes than could go (the posts, or the company if it is smaller).
+  fewer: {
+    name: () => '以寡敵眾',
+    sort: 'keep',
+    eligible: (s) => G.company(s).length >= 2,
+    detail: () => '少派一人出陣：上陣的俠客須比能上陣的少（取隊伍人數與起陣格數中的較小者）。',
+    state: (s) => {
+      const fielded = s.run.scene === 'fight' ? G.party(s).length : s.run.next.length,
+        most = Math.min(mapLayout(s.mapIndex).allies.length, G.company(s).length);
+      return fielded < most ? 'open' : 'failed';
+    },
+    progress: (s) => '上陣 ' + (s.run.scene === 'fight' ? G.party(s).length : s.run.next.length) + ' 人',
+    lost: () => '上陣的人數沒有少'
+  },
+  // 留活口: the named piece must still stand when the board is won (斬將 and 守 boards only).
+  spareLife: {
+    name: () => '留活口',
+    sort: 'keep',
+    eligible: (s) => ['slay', 'keep'].includes(G.boardKind(s)),
+    detail: (s, side, map) => '取勝時，' + pieceName(map, side.target) + '須仍未倒下。',
+    state: (s, side) => (fallOf(s, side.target) ? 'failed' : 'open'),
+    progress: (s, side) => pieceName(s.mapIndex, side.target) + '：' + (fallOf(s, side.target) ? '已倒' : '未倒'),
+    lost: (s, side) => pieceName(s.mapIndex, side.target) + '已倒下'
+  },
   answer: {
     name: () => '以招破招',
     sort: 'reach',
@@ -1284,15 +1399,24 @@ const SIDE_KINDS = {
 };
 const sideName = (side) => (side ? SIDE_KINDS[side.kind].name(side) : '');
 const sideTale = (side) => SIDE_TALES[side?.kind] || SIDE_TALES.done;
+// ── Odds (賠率; the producer, 2026-11-28, Q-N171) ──────────────────────────
+// Each pool entry carries its odds (battles.js `odds`), set from how often the simulated player
+// meets it in 重劍境界. A met bet pays its reward times the odds (an easy one pays what it always
+// did), and as many 籌碼 as the odds; at 一賠三 a manual is a 秘笈.
+const ODDS_NAMES = { 1: '一賠一', 2: '一賠二', 3: '一賠三' };
+const oddsOf = (side) => (ODDS_NAMES[side?.odds] ? side.odds : 1);
 // Draws the board's secondary: the pool shuffled once by run seed and stage, the first entry the
 // lineup can meet. The same seed, stage and lineup always give the same secondary; a named hero
 // is drawn from the lineup as the board is built.
 function drawSide(s) {
+  return drawSides(s)[0] ?? null;
+}
+// Every bet of the pool the line-up can meet, in the run's own order, as { at (pool index), side }.
+function sideDraws(s) {
   const r = s.run,
     pool = G.boardOf(s).sides;
-  // The last board has no pool: 韋小寶 opens no book on it, and `run.side` is null there.
-  if (!pool.length && G.boardOf(s).last) return null;
   const rand = random((r.seed ^ Math.imul(r.stage + 1, 0x2545f491) ^ 0x5eed51de) >>> 0);
+  const out = [];
   for (const i of shuffled(
     pool.map((_, i) => i),
     rand
@@ -1301,9 +1425,59 @@ function drawSide(s) {
     if (!SIDE_KINDS[e.kind].eligible(s, e)) continue;
     const side = { ...e };
     if (e.hero === '*') side.hero = shuffled(r.next, rand)[0];
-    return side;
+    out.push({ at: i, side });
   }
-  return { kind: 'intact', reward: 'coins' }; // no pool of battles.js comes here
+  return out;
+}
+// The two bets offered (fewer when the pool has fewer the line-up can meet); `skip`: pool indices
+// not to offer (those 玄鐵令 sends back).
+function drawSides(s, skip = []) {
+  const pool = G.boardOf(s).sides;
+  // The last board has no pool: 韋小寶 opens no book on it, and `run.side` is null there.
+  if (!pool.length) return [];
+  const draws = sideDraws(s);
+  const left = draws.filter((d) => !skip.includes(d.at)).slice(0, 2);
+  if (left.length) return left.map((d) => d.side);
+  return draws.length ? [] : [{ kind: 'intact', reward: 'coins' }]; // no pool of battles.js comes here
+}
+// Two bets are the same entry of the pool (the hero drawn for '*' included).
+const sameSide = (a, b) =>
+  !!a && !!b && JSON.stringify({ ...a, odds: 0 }) === JSON.stringify({ ...b, odds: 0 });
+// The pool index of a bet offered, or -1.
+const poolAt = (s, side) =>
+  G.boardOf(s).sides.findIndex((e) =>
+    [...new Set([...Object.keys(e), ...Object.keys(side)])].every((k) =>
+      k === 'odds' ? true : k === 'hero' && e.hero === '*' ? true : JSON.stringify(e[k]) === JSON.stringify(side[k])
+    )
+  );
+// Whether the bet can still be chosen or swapped: the board not yet fought.
+const betsOpen = (s) => s.run?.status === 'battle' && s.run.scene !== 'fight' && !s.run.legacyBoard;
+function chooseSide(s, index) {
+  const r = s.run;
+  if (!betsOpen(s) || !Number.isInteger(index) || !r.sideOptions?.[index]) return false;
+  if (sameSide(r.side, r.sideOptions[index])) return false;
+  r.side = r.sideOptions[index];
+  return true;
+}
+// 玄鐵令: the two bets offered go back, and the next two of the pool are offered (once a board).
+function canSwapSides(s) {
+  const r = s.run;
+  if (!betsOpen(s) || r.sideSwapped || tokensOf(r, 'ironToken') < 1) return false;
+  const skip = (r.sideOptions || []).map((e) => poolAt(s, e));
+  return sideDraws(s).some((d) => !skip.includes(d.at));
+}
+function swapSides(s) {
+  if (!canSwapSides(s)) return false;
+  const r = s.run;
+  r.sideOptions = drawSides(
+    s,
+    r.sideOptions.map((e) => poolAt(s, e))
+  );
+  r.side = r.sideOptions[0];
+  r.sideSwapped = true;
+  r.tokens.ironToken--;
+  G.log(s, 'item', '亮出玄鐵令，韋小寶收回兩口注，另開兩口。', VISITOR.name);
+  return true;
 }
 // A secondary that names a hero cannot be met without him: out of the lineup before the fight,
 // not on the board in it.
@@ -1336,7 +1510,7 @@ function sideLost(s, side = s.run.side) {
 // The forecast's line when this blow would fell its target and so meet or fail the secondary.
 function sideForecast(s, u, t, f) {
   const side = s.run?.side;
-  if (!side || !s.tally || !['lastBlow', 'order', 'double', 'combo', 'answer'].includes(side.kind)) return '';
+  if (!side || !s.tally || !['lastBlow', 'order', 'double', 'combo', 'answer', 'spareLife', 'oneBlow', 'summitFinish'].includes(side.kind)) return '';
   const target = f.coveredBy ? G.find(s, f.coveredBy) : t;
   if (!target || f.type !== 'enemy' || f.amount < target.hp) return '';
   const art = f.mpCost ? G.artFor(u) : null;
@@ -1344,6 +1518,8 @@ function sideForecast(s, u, t, f) {
     id: target.id,
     by: u.id,
     how: art ? 'art' : 'basic',
+    art: art ? u.activeArt : null,
+    fresh: target.hp >= target.maxHp,
     combo: !!(f.plan?.spentMark || f.plan?.spentPoison),
     answered: !!art?.answer && G.strikeFactor(s, u, art, target).notes.some((n) => n.startsWith('破招')),
     round: s.round,
@@ -1368,13 +1544,20 @@ function validSide(s, side) {
     return false;
   if (side.hero != null && !G.ROSTER.includes(side.hero)) return false;
   const pool = s.run.legacyBoard ? Object.values(LEGACY_SIDES) : G.boardOf(s).sides;
-  return pool.some((e) =>
+  // (A bet saved before odds had none: it takes its entry's, below.)
+  const entry = pool.find((e) =>
     [...new Set([...Object.keys(e), ...Object.keys(side)])].every((k) =>
-      k === 'hero' && e.hero === '*'
-        ? G.ROSTER.includes(side.hero)
-        : JSON.stringify(e[k]) === JSON.stringify(side[k])
+      k === 'odds'
+        ? true
+        : k === 'hero' && e.hero === '*'
+          ? G.ROSTER.includes(side.hero)
+          : JSON.stringify(e[k]) === JSON.stringify(side[k])
     )
   );
+  if (!entry) return false;
+  if (entry.odds) side.odds = entry.odds;
+  else delete side.odds;
+  return true;
 }
 
 // ── The briefing ─────────────────────────────────────────────────────────
@@ -1481,7 +1664,9 @@ function boardModel(map, stage, s = null, live = false, route = null) {
       name: SIDE_KINDS[entry.kind].name(entry),
       detail: s || entry.hero !== '*' ? SIDE_KINDS[entry.kind].detail(s, entry, map) : '',
       reward: entry.reward,
-      rewardText: '勝利時另得' + rewardText(entry, stage, null, r) + '。',
+      odds: oddsOf(entry),
+      oddsName: ODDS_NAMES[oddsOf(entry)],
+      rewardText: ODDS_NAMES[oddsOf(entry)] + ' · 勝利時另得' + rewardText(entry, stage, null, r) + '。',
       warning: s && entry.hero && sideBenched(s, entry) ? heroName(entry.hero) + '未在出陣名單中，此支線無法達成。' : '',
       ...(withState
         ? {
@@ -1518,6 +1703,15 @@ function boardModel(map, stage, s = null, live = false, route = null) {
       return { id: o.id, key, name: d.name, kind: d.kind, kindName: d.role, art: d.portraitFile, x: o.at[0], y: o.at[1] };
     }),
     side: r?.side ? sideRow(r.side, live) : null,
+    // 挑盤口: the two bets offered while the board is not yet fought, and 玄鐵令's swap.
+    choices:
+      s && betsOpen(s) && r.sideOptions?.length > 1
+        ? r.sideOptions.map((e, index) => ({ ...sideRow(e, false), index, chosen: sameSide(e, r.side) }))
+        : [],
+    canSwap: !!s && canSwapSides(s),
+    ironTokens: tokensOf(r, 'ironToken'),
+    streak: r?.streak || 0,
+    streakAt: STREAK_AT,
     pool: s ? [] : board.sides.map((e) => sideRow(e, false)),
     // The last board has no secondary: its pages show no 支線 at all.
     noSide: !board.sides.length,
@@ -1684,6 +1878,10 @@ function settle(s) {
   }
   const bonus = optional ? paySide(s) : null;
   delete r.devSide;
+  // 連中: bets met in a row; a won board with its bet missed, or a lost board, ends the run of them.
+  if (r.side) r.streak = optional ? (r.streak || 0) + 1 : 0;
+  const giftDue = (r.streak || 0) >= STREAK_AT;
+  if (giftDue) r.streak = 0;
   if (bonus?.reward === 'coins') reward += bonus.amount;
   // The bench gains experience first, so the newcomer is not counted among it.
   const benchRose = won && !last ? benchExperience(s) : [];
@@ -1704,6 +1902,12 @@ function settle(s) {
     ...(last ? { lastBoard: true, ...(won ? { ended: true } : {}) } : {})
   };
   delete r.cleared;
+  // 連中 STREAK_AT bets: a gift of 珍品 or better, granted now (the shop shows it).
+  if (giftDue) {
+    r.last.gift = giftLot(s);
+    grantLot(s, r.last.gift);
+    G.log(s, 'item', '連中 ' + STREAK_AT + ' 口支線，韋小寶送上彩頭：' + lotName(r.last.gift) + '。', VISITOR.name);
+  }
   r.shop = makeOffers(s);
   r.last.visit = makeVisit(s);
   r.status = 'camp';
@@ -1719,7 +1923,8 @@ function settle(s) {
       G.log(s, 'story', MAZE_TALE.step, YOUTH.role);
     }
   }
-  if (bonus) G.log(s, 'grow', '支線達成，' + rewardText(r.side, r.stage, bonus.manual, r) + '。', '支線');
+  if (bonus) G.log(s, 'grow', '支線達成，' + rewardText(r.side, r.stage, bonus.manuals || bonus.manual, r) + '。', '支線');
+  if (bonus?.chest) G.log(s, 'item', '寶箱裡是' + (G.ITEMS[bonus.chest]?.name || bonus.chest) + '。', '奪寶');
   return true;
 }
 // A run's ten boards won: its 境界 is marked won, and winning the highest open 境界 opens the next.
@@ -1742,20 +1947,33 @@ function paySide(s) {
   const r = s.run,
     ends = r.stage === finalStage(r),
     kind = payKind(r.side.reward, ends);
-  const paid = { kind: r.side.kind, reward: kind, amount: 0, manual: null };
+  const odds = oddsOf(r.side);
+  const paid = { kind: r.side.kind, reward: kind, amount: 0, manual: null, odds, chips: odds };
+  r.chips = chipsOf(r) + odds;
+  // 奪寶: the chest's 珍品 too.
+  if (r.side.kind === 'chest') {
+    paid.chest = chestLot(s);
+    grantLot(s, paid.chest);
+  }
   if (kind === 'coins') {
-    paid.amount = REWARDS.side + REWARDS.sidePerStage * r.stage;
+    paid.amount = (REWARDS.side + REWARDS.sidePerStage * r.stage) * odds;
     r.coins += paid.amount;
   } else if (kind === 'points') {
     const standing = G.party(s).filter(G.living);
-    for (const u of standing) u.sp += 1;
+    for (const u of standing) u.sp += odds;
     paid.amount = standing.length;
   } else {
-    paid.manual = bonusManual(s, ends);
-    if (paid.manual) {
-      (ends ? r.chronicle.parcel.manuals : r.manuals).push(paid.manual);
-      paid.amount = 1;
+    // 一賠三: one 秘笈. Otherwise as many of the shelf's manuals as the odds.
+    const store = ends ? r.chronicle.parcel.manuals : r.manuals;
+    paid.manuals = [];
+    for (let i = 0; i < (odds >= 3 ? 1 : odds); i++) {
+      const id = bonusManual(s, ends, odds >= 3);
+      if (!id) break;
+      store.push(id);
+      paid.manuals.push(id);
     }
+    paid.manual = paid.manuals[0] || null;
+    paid.amount = paid.manuals.length;
   }
   return paid;
 }
@@ -1765,14 +1983,23 @@ const payKind = (reward, ends) => (reward === 'points' && ends ? 'coins' : rewar
 // tenth and the last board.
 const endsRun = (stage, r = null) => (r ? stage === finalStage(r) : stage >= TENTH);
 // A reward as the text says it; a manual by name once it has been paid.
+// `manual` is the manuals paid (an id or a list), once paid. Every met bet also pays 籌碼.
 function rewardText(side, stage, manual = null, r = null) {
   const ends = endsRun(stage, r),
-    kind = payKind(side?.reward, ends);
-  if (kind === 'coins') return '賞銀 ' + (REWARDS.side + REWARDS.sidePerStage * stage) + ' 兩';
-  if (kind === 'points') return '出陣生還的俠客各 1 武學點';
+    kind = payKind(side?.reward, ends),
+    odds = oddsOf(side),
+    chips = '，並得籌碼 ' + odds + (side?.kind === 'chest' ? '，另有寶箱裡的珍品' : '');
+  if (kind === 'coins') return '賞銀 ' + (REWARDS.side + REWARDS.sidePerStage * stage) * odds + ' 兩' + chips;
+  if (kind === 'points') return '出陣生還的俠客各 ' + odds + ' 武學點' + chips;
+  const paid = [manual].flat().filter(Boolean);
+  const books = paid.length
+    ? paid.map((id) => '《' + TECHNIQUES[id].name + '》').join('、') + (paid.length > 1 ? '兩卷' : '一卷')
+    : odds >= 3
+      ? '秘笈一卷'
+      : '武譜' + (odds > 1 ? '兩卷' : '一卷');
   // On the board that ends the run the manual goes to the parcel for the next run (paySide).
-  if (ends) return manual ? '《' + TECHNIQUES[manual].name + '》一卷，寄在通吃坊，下一輪取用' : '武譜一卷（寄在通吃坊，下一輪取用）';
-  return manual ? '《' + TECHNIQUES[manual].name + '》一卷，已入公庫' : '武譜一卷（入公庫）';
+  if (ends) return books + (paid.length ? '，寄在通吃坊，下一輪取用' : '（寄在通吃坊，下一輪取用）') + chips;
+  return books + (paid.length ? '，已入公庫' : '（入公庫）') + chips;
 }
 function buy(s, id) {
   const r = s.run;
@@ -2191,6 +2418,13 @@ function campModel(s) {
     library = final ? r.chronicle.parcel.manuals : r.manuals;
   return {
     visit: r.last.visit,
+    chips: chipsOf(r),
+    canOpen: canOpenTable(s),
+    tokens: TOKENS.filter((id) => tokensOf(r, id) > 0).map((id) => ({ id, name: G.ITEMS[id].name, count: tokensOf(r, id) })),
+    gift: last.gift ? { id: last.gift, name: lotName(last.gift), grade: gradeOf(last.gift) } : null,
+    sutras: r.chronicle?.sutras?.length || 0,
+    luck: luckOf(r),
+    luckAt: LUCK_AT,
     stageName: mapLayout(s.mapIndex).name,
     nextName: final ? '' : mapLayout(mapAt(r, r.stage + 1)).name,
     final,
@@ -2204,7 +2438,7 @@ function campModel(s) {
     objective: !last.won || !r.side
       ? ''
       : last.optional
-        ? '支線達成：' + sideName(r.side) + '。' + rewardText(r.side, r.stage, last.side?.manual, r) + '。'
+        ? '支線達成：' + sideName(r.side) + '。' + rewardText(r.side, r.stage, last.side?.manuals || last.side?.manual, r) + '。'
         : '支線未成：' + sideName(r.side) + '。',
     // A lost board: the board's reason alone. What follows it is the banner of the next page.
     story: !last.won
@@ -2245,4 +2479,5 @@ function campModel(s) {
 }
 
 export { LAST_BOON, devPress, devFirstBoard, stagesOf, nextMap, TENTH, LAST_STAGE, endsWithLast, finalStage, mapAt, plusRun, enterLast, fixedLead, stageTitle, KIND_NAMES, validProfile, fillProfile };
+export { ODDS_NAMES, oddsOf, drawSides, sameSide, betsOpen, chooseSide, canSwapSides, swapSides };
 export { DRAWN, KEPT, keptLots, routeFor, ROUTE_EDITION, devFinish, devTestRun, DEV_TEST, REALM_NUMBERS, openRealms, allCleared, SIDE_KINDS, LEGACY_SIDES, drawSide, sideState, sideDone, sideLost, sideForecast, sideBenched, rewardText, paySide, waveLine, briefing, boardBrief, swapStart, beginBattle, BATTLES_EDITION, setUpBoard, migrateBattles, defenders, mapStages, TECHNIQUES_RENAMED, TECHNIQUES_REMOVED, migrateSave, BOARD_MARKS, NUMERALS, REWARDS, LEGACY, cleanName, youthName, closingFor, newSeed, drawLots, parcelCount, startRun, lotPreview, restoreRun, dialogue, turnPage, deployLineup, settle, buy, canPlaceHero, placeHero, toggleSeat, appointLeader, advance, acceptsGuide, giveGuide, guideInventory, studyState, learn, setSlot, readyArt, treeModel, campModel };

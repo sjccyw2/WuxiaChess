@@ -6,7 +6,7 @@ import * as X from './ui/field-extras.js';
 import * as F from './ui/action-flow.js';
 import { journalPage } from './ui/wake-views.js';
 import { bowlsPage } from './ui/bowl-views.js';
-import { coverBowls, pickBowl } from './rules/ferry-market.js';
+import { coverBowls, pickBowl, openTable, gamble, peekBowl } from './rules/ferry-market.js';
 import { panelDrag } from './ui/panel-drag.js';
 import { canPlaceEquipment, equipmentPlacement, planningMap } from './ui/armory-views.js';
 import { POSTS } from './ui/board-plan.js';
@@ -287,7 +287,7 @@ const board = new BattleBoard({
       return;
     }
     let info = '';
-    if (goal && goal.x === x && goal.y === y) info = '支線燈記';
+    if (goal && goal.x === x && goal.y === y) info = G.markerName(state);
     else if (deploying() && postAt(x, y) >= 0) info = '起陣格 · 陣位' + POSTS[postAt(x, y)];
     else if (holdLineAt(x, y)) info = '支線界線 · 援軍不得踏入' + state.run.side.place;
     else if ((mode === 'move' || mode === 'glide') && steps) info = steps + ' 步';
@@ -677,6 +677,7 @@ function cellClick(x, y) {
     unitClick(occ.id);
     return;
   }
+  if (throwing) return throwAt(null);
   missedId = null;
   // An entry marker of a wave still to come opens its page, unless the tile is a step to take.
   const entry = entryAt(x, y);
@@ -764,9 +765,23 @@ function zoneTip(x, y) {
 // The enemy a tap has just missed, out of an aimed art's reach (see below), until anything else
 // is done: every repaint and every tap elsewhere forgets him.
 let missedId = null;
+// The item being thrown (0.70): the next tap on an enemy throws it; any other tap puts it away.
+let throwing = null;
+function throwAt(t) {
+  const id = throwing;
+  throwing = null;
+  if (!t || !G.throwItem(state, t, id)) {
+    mapTip('收起了' + G.ITEMS[id].name + '。');
+    return;
+  }
+  audio('blow');
+  update();
+  if (state.result) result(true);
+}
 function unitClick(id) {
   if (screen !== 'battle' || dialog.open || state.run.scene !== 'fight') return;
   if (auto?.on) return; // 自動對弈 plays the board
+  if (throwing) return throwAt(G.find(state, id));
   if (deploying()) {
     const t = G.find(state, id);
     if (t) deployClick(t.x, t.y);
@@ -2621,6 +2636,67 @@ function command(action, id, data = {}, keyboard = false) {
       break;
     case 'back-shop':
       if (dialogState === 'bowls') openPage('camp');
+      break;
+    // 0.70: the player throws an item on the board (擲出, then an enemy), or gives 九轉熊蛇丸 to a
+    // fallen hero; neither costs a hero a move or an action.
+    case 'item-throw':
+      if (!G.throwTargets(state, id).length) {
+        audio('deny');
+        break;
+      }
+      throwing = id;
+      closePage();
+      mapTip('點選要擲中的敵人（' + G.ITEMS[id].name + '）；點別處取消', 6000, true);
+      break;
+    case 'item-target': {
+      const t = G.find(state, data.target);
+      if (!G.revive(state, t, id)) {
+        audio('deny');
+        break;
+      }
+      audio('heal');
+      closePage();
+      update();
+      break;
+    }
+    // 見好就收: the prize lifted is staked for the grade up or a pebble.
+    case 'bowl-dare':
+      if (dialogState === 'bowls' && gamble(state)) {
+        update();
+        drawModal(true);
+        audio('bowl');
+      }
+      break;
+    // 灌鉛骰子: look under one cup while they are down.
+    case 'bowl-peek':
+      if (dialogState === 'bowls' && Date.now() >= bowlUntil && peekBowl(state, Number(id))) {
+        update();
+        drawModal(true);
+        audio('seat');
+      }
+      break;
+    // 挑盤口 and 玄鐵令, on 軍情 before the fight.
+    case 'pick-side':
+      if (R.chooseSide(state, Number(id))) {
+        update();
+        drawModal(true);
+        audio('seat');
+      }
+      break;
+    case 'swap-sides':
+      if (R.swapSides(state)) {
+        update();
+        drawModal(true);
+        audio('bowl');
+      }
+      break;
+    // 開盅: 籌碼 open the table on a board where it did not open by itself.
+    case 'open-table':
+      if (dialogState === 'camp' && openTable(state)) {
+        update();
+        audio('bowl');
+        openPage('bowls');
+      }
       break;
     case 'bowl-shuffle': {
       if (dialogState !== 'bowls' || !coverBowls(state)) break;

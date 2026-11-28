@@ -65,7 +65,7 @@ for (const [id, item] of Object.entries(G.ITEMS)) {
   for (const key of Object.keys(item))
     if (!named(key, 'item')) problems.push('item ' + id + ' has the field "' + key + '", which no rule term or PLAIN_FIELDS.item entry accounts for');
 }
-for (const id of Object.keys(G.TRADE_MANUALS)) if (!has('items', 'guide-' + id)) problems.push('no items page for the manual ' + id);
+for (const id of Object.keys(G.TRADE_MANUALS)) if (!G.TRADE_MANUALS[id].retired && !has('items', 'guide-' + id)) problems.push('no items page for the manual ' + id);
 for (const [key, details] of Object.entries(G.DETAILS)) {
   if (G.ROSTER.includes(key)) {
     if (!has('heroes', key)) problems.push('no heroes page for ' + key);

@@ -115,7 +115,7 @@ function learned([id, art]) {
       trial && links('解鎖任務', [link('missions', 'trial-' + id, trial)]),
       art.source && speech('武學淵源', art.source),
       motion(f),
-      manual ? links('對應武譜', [link('items', 'guide-' + id, '《' + art.name + '》')]) : ownerLink(owner)
+      manual ? !art.retired && links('對應武譜', [link('items', 'guide-' + id, '《' + art.name + '》')]) : ownerLink(owner)
     ].filter(Boolean),
     sources: cites(cite(art.name, 'src/data/mastery-catalog.js'))
   };

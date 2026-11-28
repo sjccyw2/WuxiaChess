@@ -210,7 +210,16 @@ const ART_FORMS = {
   iceSoulNeedle: [],
   diamondWard: [],
   sevenInjuries: [],
-  waterSkim: ['landing']
+  waterSkim: ['landing'],
+  // 秘笈 (never on the shelf)
+  boneMeltPalm: [],
+  dragonClaw: ['pull'],
+  spiderHand: [],
+  lionRoar: [],
+  beautyThree: [],
+  nineYinClaw: [],
+  turtleBreath: [],
+  toadPower: []
 };
 
 const WEAPON_FORMS = {
@@ -232,7 +241,10 @@ const WEAPON_FORMS = {
   travelBlade: ['arc'],
   starSteel: ['line'],
   dragonSaber: [],
-  goldSerpentBlade: ['arc']
+  goldSerpentBlade: ['arc'],
+  yuanBlade: ['arc'],
+  yangBlade: ['riposte'],
+  ironDagger: []
 };
 
 const COMBINATIONS = [
@@ -252,7 +264,7 @@ const COMBINATIONS = [
     name: '飛針催毒',
     skills: ['blackNeedle', 'pairedHands'],
     weapons: ['frost'],
-    text: '任盈盈用黑血神針下毒。小龍女接左右互搏術，或由持寒潭短劍的令狐冲普攻，均可將未發的毒傷一次催出。當回合接上可多打 14 點原始傷害，雙劍也只催毒一次。'
+    text: '任盈盈用黑血神針下毒。小龍女接左右互搏術，或由持寒潭短劍的令狐冲普攻，均可將未發的毒傷一次催出，加進這一擊。毒層越多、等級越高，催出越多，沒有上限；雙劍也只催毒一次。'
   },
   {
     name: '牽敵成列',

@@ -51,6 +51,7 @@ import {
   living,
   party,
   unclaimedObjectiveTile,
+  markerName,
   wardEscorts,
   wardShare,
   stat,
@@ -473,12 +474,23 @@ function itemBonus(item) {
     ['power', '絕技威力'],
     ['step', '移動'],
     ['barbs', '反震'],
+    ['pierce', '普攻穿透'],
+    ['antivenom', '百毒不侵'],
+    ['pair', '成對'],
     ['hp', '氣血'],
     ['mp', '內力']
   ]
     .filter(([k]) => item[k])
     .map(([k, n]) =>
-      item[k] === true ? n : k === 'barbs' ? n + ' ' + item[k] : n + (item[k] < 0 ? ' −' + -item[k] : ' ＋' + item[k])
+      item[k] === true
+        ? n
+        : k === 'barbs'
+          ? n + ' ' + item[k]
+          : k === 'pierce'
+            ? n + ' ' + Math.round(item[k] * 100) + '%'
+            : k === 'pair'
+              ? ITEMS[item.pair.with].name + '在旁 攻防 ＋' + item.pair.atk
+              : n + (item[k] < 0 ? ' −' + -item[k] : ' ＋' + item[k])
     )
     .join(' · ');
 }
@@ -764,7 +776,32 @@ function briefPage(s, { live = false, ahead = false, back = '', extra = '' } = {
     progress = rows.length ? '<ul class="brief-progress">' + rows.join('') + '</ul>' : '';
   }
   const sd = model.side;
-  const side = sd
+  // 挑盤口: before the fight, the two bets offered side by side, the one taken marked; 玄鐵令 below.
+  const streak = model.streak
+    ? p('連中 ' + model.streak + '／' + model.streakAt + '：再中 ' + (model.streakAt - model.streak) + ' 口，韋小寶送一份彩頭。', 'brief-note')
+    : '';
+  const choices = model.choices?.length > 1
+    ? '<div class="brief-bets">' +
+      model.choices
+        .map((c) =>
+          btn(
+            'pick-side',
+            '<span class="brief-odds">' + esc(c.oddsName) + '</span><strong>' + esc(c.name) + '</strong>' +
+              '<span>' + esc(c.detail) + '</span><small>' + esc(c.rewardText.replace(c.oddsName + ' · ', '')) + '</small>' +
+              (c.warning ? '<small class="warn">' + esc(c.warning) + '</small>' : ''),
+            'brief-bet' + (c.chosen ? ' chosen' : ''),
+            'data-id="' + c.index + '" aria-pressed="' + c.chosen + '"'
+          )
+        )
+        .join('') +
+      '</div>' +
+      p('兩口注任押一口，入局前可改。', 'brief-small') +
+      (model.canSwap ? btn('swap-sides', '出玄鐵令，換兩口注（' + model.ironTokens + ' 枚）', 'mj-action brief-swap') : '') +
+      streak
+    : '';
+  const side = choices
+    ? choices
+    : sd
     ? '<p class="brief-side-name">' +
       (sd.mark ? '<b class="side-mark ' + sd.state + '">' + sd.mark + '</b>' : '') +
       '<strong>' +
@@ -776,7 +813,8 @@ function briefPage(s, { live = false, ahead = false, back = '', extra = '' } = {
       (sd.progress && sd.state === 'open' ? p(sd.progress, 'brief-note') : '') +
       (sd.lost ? p(sd.lost, 'brief-note warn') : '') +
       p(sd.rewardText, 'brief-small') +
-      p(sd.warning, 'brief-note warn')
+      p(sd.warning, 'brief-note warn') +
+      streak
     : model.pool.length
       ? p(model.sideNote) +
         '<ul class="brief-pool">' +
@@ -877,11 +915,11 @@ function terrainPage(s) {
         u = roster.get(i);
       const isGoal = lamp && lamp.x === x && lamp.y === y;
       const label =
-        types[kind].name + (u ? ' · ' + unitDetails(u).name : '') + (isGoal ? ' · 支線燈記' : '');
+        types[kind].name + (u ? ' · ' + unitDetails(u).name : '') + (isGoal ? ' · ' + markerName(s) : '');
       const marker = u
         ? '<i class="survey-piece ' + u.side + (s.selected === u.id ? ' chosen' : '') + '"></i>'
         : isGoal
-          ? '<i class="survey-lamp" title="支線燈記">燈</i>'
+          ? '<i class="survey-lamp" title="' + markerName(s) + '">' + (s.run?.side?.kind === 'chest' ? '寶' : '燈') + '</i>'
           : '';
       row +=
         '<td class="ground-' +
@@ -925,7 +963,7 @@ function terrainPage(s) {
     rows.join('') +
     '</tbody></table><p>南</p>' +
     '<div class="survey-key"><span><i class="survey-piece ally"></i>我方</span><span><i class="survey-piece enemy"></i>敵方</span>' +
-    (lamp ? '<span><i class="survey-lamp">燈</i>支線燈記</span>' : '') +
+    (lamp ? '<span><i class="survey-lamp">' + (s.run?.side?.kind === 'chest' ? '寶' : '燈') + '</i>' + markerName(s) + '</span>' : '') +
     '</div></div>' +
     '<ul class="terrain-list">' +
     legend +

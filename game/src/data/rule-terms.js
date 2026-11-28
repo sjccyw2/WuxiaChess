@@ -146,6 +146,7 @@ const RULE_GROUPS = [
     terms: [
       { id: 'wound', name: '內傷', art: 'wound', condition: 'wound', text: '療傷減半，每次出手攻擊後自損氣血' },
       { id: 'disarm', name: '纏械', art: 'disarm', condition: 'disarm', text: '攻擊降低，普攻與絕技只能攻擊相鄰一格' },
+      { id: 'endure', name: '龜息', art: 'endure', condition: 'endure', text: '至敵方回合結束，一擊本會令受術者倒下時，留住 1 點氣血；同時定身不動' },
       { id: 'freeze', name: '定身', art: 'freeze', condition: 'freeze', text: '數回合不能移動、出手、施展絕技或還擊；局主只受一回合，下一回合可抵抗' },
       { id: 'mute', name: '閉穴', art: 'mute', condition: 'mute', text: '數回合不能出手、施展絕技或還擊，仍可移動；局主只受一回合，下一回合可抵抗' },
       {
@@ -155,7 +156,7 @@ const RULE_GROUPS = [
         condition: 'charm',
         text: '尋常敵人倒戈數個敵方回合，走向最近的同夥以普攻出手；我方不攻擊他，他仍算敵人。局主與副手不受制，改為定身一回合'
       },
-      { id: 'poison', name: '中毒', art: 'poison', condition: 'poison', text: '每回合失去氣血，到期自解' },
+      { id: 'poison', name: '中毒', art: 'poison', condition: 'poison', text: '每次中毒各成一層，各自計回合；每層首回合毒傷最重，此後逐回合等量遞減。每個敵方回合結束時，各層毒傷相加扣一次氣血，層數沒有上限。俠客所下的毒隨施毒者等級增長：底數 ×（1 ＋ 等級 ÷ 5）' },
       {
         id: 'shift',
         name: '升降',
@@ -279,9 +280,19 @@ const PLAIN_FIELDS = {
     // 孤行, 黯然, 還報, 斬殘.
     ...['hits', 'blink', 'aura', 'recover', 'drain', 'hpCost', 'order', 'poised', 'once', 'cooldown', 'consume', 'surge', 'retort', 'lone', 'dire', 'avenge', 'execute'],
     // 化符's twist (0.50): each ailment 解厄 lifts heals more; its card says so.
-    'purge'
+    'purge',
+    // 秘笈 (2026-11-28): `secret` keeps a manual off the shelf; 獅子吼's `roar` (it hurts the
+    // striker's companions) is one art's, and its card says so.
+    'secret',
+    'roar',
+    // 0.70: 蛤蟆功's `still` (not after a move); 龜息功's `endure` is the term 龜息. `retired`: a
+    // manual no longer dealt (彈指神通, 蛤蟆功).
+    'still',
+    'retired'
   ],
-  item: ['name', 'kind', 'owner', 'atk', 'icon', 'desc', 'forms', 'power', 'def', 'step', 'hp', 'mp'],
+  // 珍品 (2026-11-28): `grade` keeps an item off the shelf; 鴛鴦刀's `pair`, 莽牯朱蛤's
+  // `antivenom` and 削鐵匕首's `pierce` are each one item's way, and its card says so.
+  item: ['name', 'kind', 'owner', 'atk', 'icon', 'desc', 'forms', 'power', 'def', 'step', 'hp', 'mp', 'grade', 'pair', 'antivenom', 'pierce', 'throw', 'revive', 'endure'],
   // mods and sig are numbers; post is read by 坐鎮's test. The rest are one enemy's way each,
   // told on its own page.
   // 五劍 (求敗's five stages, 2026-11-25) is one enemy's: his page says it (enemyTraitLines).

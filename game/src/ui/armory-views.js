@@ -343,7 +343,17 @@ function armory(s, u, ui, more = '') {
     const helps = G.medicineFor(u, v.item).helps,
       canUse = G.canUseMedicine(s, u) && helps;
     let actions = '';
-    if (v.item.kind === 'use') {
+    // 0.70: the player, not a hero, uses these, and it costs no one a move or an action: a thrown
+    // item is aimed on the board (擲出, then an enemy); 九轉熊蛇丸 lists the fallen.
+    if (v.item.throw) {
+      const can = G.throwTargets(s, v.id).length > 0;
+      actions = small('item-throw', can ? '擲出 · 再點選敵人' : '此刻不能擲', attr, !can);
+    } else if (v.item.revive) {
+      const list = G.reviveTargets(s, v.id);
+      actions = list.length
+        ? list.map((t) => small('item-target', '救' + who(t), attr + ' data-target="' + t.id + '"')).join('')
+        : small('item', '沒有倒下的同伴', attr, true);
+    } else if (v.item.kind === 'use') {
       actions += small(
         'item',
         canUse
@@ -371,7 +381,7 @@ function armory(s, u, ui, more = '') {
       '</h4><b>' +
       bonus(v.item) +
       '</b><small>' +
-      (v.item.kind === 'use' ? '全隊共用 · 每次一份 · 保留行動' : v.item.desc) +
+      (v.item.throw || v.item.revive ? v.item.desc : v.item.kind === 'use' ? '全隊共用 · 每次一份 · 保留行動' : v.item.desc) +
       '</small></div><aside>' +
       actions +
       '</aside></section>'

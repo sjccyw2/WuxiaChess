@@ -125,6 +125,117 @@ const WARES = {
     mp: 20,
     icon: 'drop',
     desc: '古墓玉蜂所釀的蜂漿，甘潤養氣。為使用者回復 30 點氣血與 20 點內力。每次用去一份。'
+  },
+  // ── 珍品: never on the shelf. They come only from 三盅通吃 and the 支線 (ferry-market.js
+  // RARE_STOCK; the producer, 2026-11-28, Q-N170). `grade` says so on every page that shows them.
+  snowLotus: {
+    name: '天山雪蓮',
+    kind: 'use',
+    grade: 'rare',
+    hp: 40,
+    mp: 40,
+    cleanse: true,
+    icon: 'leaf',
+    desc: '天山絕頂冰雪中所生，百年一開。先為使用者解除中毒、攻勢受挫、破防、絆足、破綻、截勁、亂氣、內傷與纏械，再回復 40 點氣血與 40 點內力。每次用去一份。'
+  },
+  // 鴛鴦刀: a pair. Each is a weapon on its own; held by two heroes standing side by side, each
+  // gains `pair.atk` and `pair.def` (game.js pairBonus).
+  yuanBlade: {
+    name: '鴛刀',
+    kind: 'weapon',
+    grade: 'rare',
+    atk: 8,
+    pair: { with: 'yangBlade', atk: 4, def: 4 },
+    icon: 'sword',
+    desc: '鴛鴦刀之一，刀身烏沉，護手鑄作鴛鳥。攻擊增加 8。【仁者無敵】持鴦刀的同伴站在身旁時，兩人攻擊各增加 4、防禦各增加 4。'
+  },
+  yangBlade: {
+    name: '鴦刀',
+    kind: 'weapon',
+    grade: 'rare',
+    atk: 7,
+    pair: { with: 'yuanBlade', atk: 4, def: 4 },
+    icon: 'sword',
+    desc: '鴛鴦刀之一，刀身雪亮，護手鑄作鴦鳥。攻擊增加 7。【仁者無敵】持鴛刀的同伴站在身旁時，兩人攻擊各增加 4、防禦各增加 4。'
+  },
+  // 百毒不侵: poison never takes hold of the wearer (battle-mastery.js applyCondition).
+  scarletToad: {
+    name: '莽牯朱蛤',
+    kind: 'gear',
+    grade: 'rare',
+    def: 3,
+    antivenom: true,
+    icon: 'shield',
+    desc: '萬毒之王，通體朱紅，以金絲繫作佩飾。防禦增加 3。【百毒不侵】佩者不會中毒。'
+  },
+  // The basic attack (and the counter) passes `pierce` of the target's 防禦, as 七傷拳 does.
+  ironDagger: {
+    name: '削鐵匕首',
+    kind: 'weapon',
+    grade: 'rare',
+    atk: 9,
+    pierce: 0.5,
+    icon: 'sword',
+    desc: '韋小寶從鰲拜府中抄來的匕首，削鐵如泥。攻擊增加 9。普攻與還擊穿透一半防禦。'
+  },
+  // ── 0.70: thrown 珍品 (`throw`, game.js throwItem), and the 秘寶 items (`grade: 'secret'`) ──
+  limeBag: {
+    name: '石灰包',
+    kind: 'use',
+    grade: 'rare',
+    throw: { freeze: 1 },
+    icon: 'drop',
+    desc: '韋小寶的看家本領。在藥囊選它，再點選盤上一名敵人：石灰迷眼，令其定身一回合；局主受過後下一回合可抵抗。不耗俠客的移動或行動，每次用去一份。'
+  },
+  thunderBomb: {
+    name: '霹靂雷火彈',
+    kind: 'use',
+    grade: 'rare',
+    throw: { blast: 30, splash: 0.4 },
+    icon: 'spark',
+    desc: '霹靂堂的火器。在藥囊選它，再點選盤上一名敵人：炸傷 30 點氣血起（隨出陣俠客的平均等級增長，不計防禦），其四鄰的人，不論敵我，各受四成。不耗俠客的移動或行動，每次用去一份。'
+  },
+  bearPill: {
+    name: '九轉熊蛇丸',
+    kind: 'use',
+    grade: 'secret',
+    revive: 0.3,
+    icon: 'bottle',
+    desc: '起死回生的靈丹。在藥囊選它，再選一位倒下的同伴：他便站起，回復三成氣血，這一回合不能行動。領隊倒下時已來不及。不耗俠客的移動或行動，每次用去一份。'
+  },
+  treasureVest: {
+    name: '護身寶衣',
+    kind: 'gear',
+    grade: 'secret',
+    def: 6,
+    endure: true,
+    icon: 'shield',
+    desc: '韋小寶貼身穿著的寶衣，刀槍不入。防禦增加 6。每局一次，一擊本會令佩者倒下時，留住 1 點氣血。'
+  },
+  // 四十二章經 (`kind: 'relic'`): eight volumes, kept across runs in the profile (chronicle.sutras),
+  // never in the store (ferry-market.js grantLot).
+  sutra: {
+    name: '四十二章經',
+    kind: 'relic',
+    grade: 'secret',
+    icon: 'book',
+    desc: '八旗各藏一部，八部合起來，便是一幅藏寶圖。每得一部，往後各輪的盅裡多一分珍品；八部集齊，每一輪頭一桌盅裡必有秘寶。跨輪保存。'
+  },
+  // 信物 (`kind: 'token'`): kept by 韋小寶 for the run (run.tokens), never in the company's store,
+  // and spent with a button where they work (ferry-market.js peekBowl, journey.js swapSides).
+  loadedDice: {
+    name: '灌鉛骰子',
+    kind: 'token',
+    grade: 'rare',
+    icon: 'diamond',
+    desc: '韋小寶的看家寶貝，骰心灌了鉛。三盅扣下之後，用一枚可先看其中一盅裝的是甚麼。每次用去一枚。'
+  },
+  ironToken: {
+    name: '玄鐵令',
+    kind: 'token',
+    grade: 'rare',
+    icon: 'diamond',
+    desc: '持令者可求一事。在軍情用一枚，韋小寶便把這一局開出的兩口注收回，另開兩口；每局一次，每次用去一枚。'
   }
 };
 const CAPTAINS = [

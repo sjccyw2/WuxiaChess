@@ -13,6 +13,7 @@
 // It loads only the game's own modules and ./skill-measure.mjs, so a browser can load it as it is.
 import { G, R, TECHNIQUES, HERO_PATHS, profile, classify, mainMeasure, heroTree, ancestors } from './skill-measure.mjs';
 const FM = await import(new URL('../../game/src/rules/ferry-market.js', import.meta.url));
+const { poisonSpan } = await import(new URL('../../game/src/rules/poison.js', import.meta.url));
 const { mapLayout, fieldCells, tileInfo } = await import(new URL('../../game/src/data/terrain.js', import.meta.url));
 
 // ── Policy weights: the player's whole character in one place ─────────────
@@ -44,6 +45,7 @@ const W = {
   breakCharge: 40, // spending a foe's charged reaction (a mirror) with a blow it turns back
   delaySignature: 6, // putting a foe's signature back a round
   foeEffectDefault: 1.2,
+  poisonLayer: 0.8, // a poison layer's damage to come, against a blow's damage now
   allyEffect: { rally: 1.2, haste: 3 },
   allyEffectDefault: 0.8,
   // 定身, 閉穴, 受制: per point of the blow the held foe would have struck, per turn it is held
@@ -381,7 +383,7 @@ function holdValue(s, u, t, f, ctx) {
 const SIDE_W = {
   lastBlow: 60, lastBlowOther: -80, orderEarly: -80, lateRound: 10, double: 25, mirrorCharge: -60,
   mendValue: 30, herbsValue: 30, combo: 40, holdLineKill: 30, holdLinePlace: 8, holdLineReach: 2, answer: 50,
-  unhurtDanger: 4, intactLethal: 3
+  unhurtDanger: 4, intactLethal: 3, spareLife: -80, oneBlow: 40, summit: 60, splashFell: 40
 };
 const piece = (s, ref) => G.find(s, G.refId(s.mapIndex, ref));
 const standing = (s, id) => {
@@ -450,6 +452,30 @@ const SIDE_POLICY = {
   },
   answer: {
     fell: (s, side, blow) => ({ score: blow.main && blow.u.id === side.hero && blow.answered ? SIDE_W.answer : 0 })
+  },
+  // 隔山打牛: a blow whose splash fells a piece other than the one it struck.
+  splashFell: {
+    fell: (s, side, blow) => ({ score: [...blow.gone].some((v) => v !== blow.struck) ? SIDE_W.splashFell : 0 })
+  },
+  // 一擊斃命: a blow that fells a piece from full 氣血.
+  oneBlow: {
+    fell: (s, side, blow) => ({ score: blow.main && blow.fresh ? SIDE_W.oneBlow : 0 })
+  },
+  // 絕技收官: the master felled by a 成名絕技; any other blow that would fell him waits, until late.
+  summitFinish: {
+    fell: (s, side, blow) => {
+      if (![...blow.gone].some((v) => G.masterIds(s).includes(v.id))) return { score: 0 };
+      if (blow.summit) return { score: SIDE_W.summit };
+      return s.round >= SIDE_W.lateRound ? { score: 0 } : { score: SIDE_W.lastBlowOther, holdWin: true };
+    }
+  },
+  // 留活口: never fell the piece named, unless late in the board, as for lastBlow and order.
+  spareLife: {
+    fell: (s, side, blow) => {
+      const target = piece(s, side.target);
+      if (!target || !blow.gone.has(target) || s.round >= SIDE_W.lateRound) return { score: 0 };
+      return { score: SIDE_W.spareLife, holdWin: true };
+    }
   }
 };
 function foeValue(s, t, ctx) {
@@ -475,7 +501,11 @@ function strikeScore(s, u, t, f, ctx, mp, art = null) {
   if (f.amount >= victim.hp) gone.add(victim);
   else if (!G.immuneTo(victim)) {
     for (const e of f.effects)
-      if (!(e.kind in W.hold)) score += (W.foeEffect[e.kind] ?? W.foeEffectDefault) * (e.power || 1) * Math.min(e.turns || 1, 2);
+      if (e.kind === 'poison')
+        // A poison layer (0.71) is worth the damage it will do, as a blow's is, up to what is left:
+        // it lasts POISON_SPAN times its turns, from its full power down by equal steps.
+        score += Math.min((e.power * (poisonSpan(e.turns) + 1)) / 2, victim.hp - dealt) * foeValue(s, victim, ctx) * W.poisonLayer;
+      else if (!(e.kind in W.hold)) score += (W.foeEffect[e.kind] ?? W.foeEffectDefault) * (e.power || 1) * Math.min(e.turns || 1, 2);
     const hold = holdValue(s, u, victim, f, ctx);
     score += hold;
     if (hold > 0 || f.effects.some((e) => e.kind in W.hold)) held.add(victim);
@@ -495,7 +525,10 @@ function strikeScore(s, u, t, f, ctx, mp, art = null) {
       gone,
       wins: G.winsIfFalls(s, [...gone].map((v) => v.id)),
       combo: !!(f.plan?.spentMark || f.plan?.spentPoison),
-      answered: !!art?.answer && G.strikeFactor(s, u, art, victim).notes.some((n) => n.startsWith('破招 · '))
+      answered: !!art?.answer && G.strikeFactor(s, u, art, victim).notes.some((n) => n.startsWith('破招 · ')),
+      fresh: gone.has(victim) && victim.hp >= victim.maxHp,
+      struck: victim,
+      summit: art?.kind === 'refinement' && gone.has(victim)
     };
     const side = ctx.sidePolicy.fell ? ctx.sidePolicy.fell(s, ctx.side, blow) : { score: 0 };
     score += side.score;
@@ -770,11 +803,14 @@ function equipItems(s) {
     if (!best || !G.equip(s, best.u, best.id)) return;
   }
 }
-// 韋小寶's shop: the dice cups first (the first cup, when he has brought them), then purchases
-// one at a time (nextBuy) until none is worth it, at most twelve.
+// 韋小寶's shop: the dice cups first (the first cup, when he has brought them, or when 籌碼 can
+// open them; then a second cup whenever 籌碼 allow), then purchases one at a time (nextBuy) until
+// none is worth it, at most twelve.
 function shop(s) {
   const r = s.run;
+  if (FM.canOpenTable(s)) FM.openTable(s);
   if (r.last?.visit && FM.coverBowls(s)) FM.pickBowl(s, 0);
+  if (FM.canLiftAgain(s)) FM.pickBowl(s, r.last.visit.pick === 0 ? 1 : 0);
   for (let guard = 0; guard < 12; guard++) {
     const id = nextBuy(s);
     if (!id) break;
