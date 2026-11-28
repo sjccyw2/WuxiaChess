@@ -257,6 +257,9 @@ function stage(i) {
   const script = G.ENCOUNTER_SCRIPT[i],
     tale = G.CHAMBER_TALES[i],
     [boss, second] = G.ENCOUNTERS[i];
+  // The named black stones who are 局主 beside the master (倒影天街's 鮮于通; since 2026-11-28 the
+  // four younger 溫 brothers, 鶴筆翁, 成昆 and 李四): all must fall, so all are named as 局主.
+  const fellows = G.BATTLES[i].masters.filter((ref) => G.VILLAINS[ref]);
   return {
     id: 'map-' + i,
     name: stageName(i) + ' · 局中對白',
@@ -265,7 +268,7 @@ function stage(i) {
     image: wikiArt('map-' + i + '.webp'),
     sections: [
       rows('這一局', [
-        ['局主', boss.name],
+        ['局主', [boss.name, ...fellows.map((id) => G.VILLAINS[id].name)].join('、')],
         // A board built round one villain has no lieutenant: his troop type fills the seats.
         second ? ['副手', second.name] : ['兵卒', G.DETAILS[G.GARRISONS[i]].name],
         ['支線', missionLabel(i)]
@@ -275,10 +278,11 @@ function stage(i) {
         '同書俠客的專屬臺詞',
         Object.entries(script.heroLines).map(([id, line]) => said(G.DETAILS[id].name, line))
       ),
-      // The named black stones 求敗 set down beside the master and his lieutenant.
+      // The named black stones 求敗 set down beside the master and his lieutenant: one from another
+      // book came later (外來); one from the master's own book stands with him (同局並立).
       ...Object.entries(script.extras || {}).map(([id, extra]) =>
         speech(
-          G.VILLAINS[id].name + '：後來才落的黑子',
+          G.VILLAINS[id].name + (G.sameSeries(G.VILLAINS[id].book, boss.book) ? '：同局並立的黑子' : '：後來才落的黑子'),
           extra.enter && said(G.VILLAINS[id].name, extra.enter, '入場時。'),
           extra.reply && said(speakerOf(extra.reply.who, i), extra.reply.text),
           Object.entries(extra.heroes || {}).map(([hero, line]) => said(G.DETAILS[hero].name, line, '同書俠客在陣時。'))
@@ -296,6 +300,7 @@ function stage(i) {
       links('同局條目', [
         link('maps', i, stageName(i)),
         link('foes', 'enc-' + i + '-0', boss.name),
+        ...fellows.map((id) => link('foes', 'enc-' + id, G.VILLAINS[id].name)),
         second ? link('foes', 'enc-' + i + '-1', second.name) : link('foes', G.GARRISONS[i], G.DETAILS[G.GARRISONS[i]].name),
         link('missions', 'map-' + i, missionLabel(i))
       ])
