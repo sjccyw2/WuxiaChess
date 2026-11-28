@@ -142,7 +142,53 @@ const BEDS = [
       ['bird', 17],
       ['plip', 9]
     ]
-  } // 谷底棋臺
+  }, // 谷底棋臺
+  {
+    // The stream far down in the ravine and its little fall, wind in the court's bamboo, birds
+    // on the tea slopes and now and then the wind bell under the hall's eaves.
+    wind: [850, 1.3, 0.32],
+    water: 0.3,
+    events: [
+      ['bird', 11],
+      ['plip', 14],
+      ['chime', 21],
+      ['knock', 27]
+    ]
+  }, // 石樑溫家
+  {
+    // Night in the temple court: the pagoda's eave bells in a cold wind, now and then a
+    // wooden fish knocked in a hall, and a gust round the pagoda.
+    wind: [1100, 1.1, 0.28],
+    water: 0,
+    room: 0.2,
+    events: [
+      ['chime', 8],
+      ['knock', 17],
+      ['gust', 15]
+    ]
+  }, // 萬安寺
+  {
+    // High wind over the bare summit and the banners before the hall; a hawk now and then.
+    wind: [650, 1.6, 0.6],
+    water: 0,
+    events: [
+      ['gust', 6],
+      ['bird', 23]
+    ]
+  }, // 光明頂
+  {
+    // The sea washing in at both ends of the hall and lapping at the landing, the hall's own
+    // hollow hum, water dripping from the roof, now and then the sea wind in the mouth.
+    wind: [450, 0.9, 0.28],
+    water: 0.6,
+    room: 0.4,
+    events: [
+      ['lap', 4],
+      ['drip', 6],
+      ['plip', 9],
+      ['gust', 16]
+    ]
+  } // 俠客島
 ];
 
 // The sparse sounds that punctuate a bed. Each is scheduled into the bed's own voice.
