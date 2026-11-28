@@ -37,8 +37,8 @@ ITEMS = {
     'lot-pebble': 'a single plain, smooth, flat grey river pebble, nothing else: the empty prize of a cup game',
     'limeBag': '石灰包, a small rough cloth pouch tied at the neck with string, bulging with quicklime, a little white '
                'powder spilling from a loose corner',
-    'thunderBomb': '霹靂雷火彈 from wuxia fiction: a round antique Chinese fire-pot of dark glazed clay, the size of a '
-                   'fist, bound with two thin bronze bands, a short twisted red paper wick on top, a small paper seal',
+    'thunderBomb': '霹靂雷火彈 shown by its case: a small round black lacquer case of the Thunderbolt Hall (霹靂堂), its lid '
+                   'inlaid with a gold thunderbolt crest, tied shut with a red silk cord',
     'bearPill': '九轉熊蛇丸, a single large lustrous dark red-brown medicinal pill resting in an open small carved '
                 'sandalwood box lined with yellow silk',
     'treasureVest': '護身寶衣, a close-fitting sleeveless inner vest woven of fine dark gold silk mesh that glints, '

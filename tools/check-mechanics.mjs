@@ -5334,15 +5334,18 @@ section('third slice: endure, thrown items, revival, 奪寶, 以寡敵眾, 四�
   g.hp = 20;
   G.wound(s, g, 50, foe);
   check('…once a board', !G.living(g));
-  // 龜息功: 龜息 and 定身 on the user until the enemies have gone; every felling blow leaves 1.
+  // 龜息功 (護主): cast on a companion within two, the leader too; until the enemies have gone every
+  // felling blow leaves him at 1, and he lies still.
   s = board(['hero', 'medic', 'guard'], 7);
-  const m = unit(s, 'medic');
-  m.learned = ['turtleBreath'];
-  m.slots = ['signature', 'turtleBreath', null];
-  m.activeArt = 'turtleBreath';
-  m.mp = m.maxMp;
-  G.resolve(s, m, m, true);
-  check('龜息功: 龜息 and 定身 on the user', !!m.conditions.endure && !!m.conditions.freeze);
+  const caster = put(s, 'medic', 3, 3),
+    m = put(s, 'hero', 4, 3); // the leader
+  caster.learned = ['turtleBreath'];
+  caster.slots = ['signature', 'turtleBreath', null];
+  caster.activeArt = 'turtleBreath';
+  caster.mp = caster.maxMp;
+  check('龜息功: it reaches a companion, the leader among them', G.targetOK(s, caster, m, true) && m.id === s.leader);
+  G.resolve(s, caster, m, true);
+  check('…龜息 and 定身 on him, not on the caster', !!m.conditions?.endure && !!m.conditions?.freeze && !caster.conditions?.endure);
   m.hp = 9;
   G.wound(s, m, 40, G.enemies(s)[0]);
   G.wound(s, m, 40, G.enemies(s)[0]);

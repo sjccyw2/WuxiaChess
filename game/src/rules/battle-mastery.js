@@ -212,6 +212,9 @@ function effectsOf(art) {
     effects.push({ kind: art.debuff.stat === 'def' ? 'exposed' : 'weak', ...art.debuff });
   if (art.redirect) effects.push({ kind: 'redirect', power: art.redirect.cap, turns: 1 });
   if (supportArt(art)) for (const kind of GUARDS) if (art[kind]) effects.push(guardEffect(art, kind));
+  // 龜息功 (護主, the producer, 2026-11-28): until the enemies have gone, no blow fells the one it is
+  // cast on, and he lies still (定身).
+  if (art.endure) effects.push({ kind: 'endure', power: 1, turns: 1 }, { kind: 'freeze', power: 1, turns: 1 });
   // 定身, 閉穴 and 受制 as the art's page states them; the strike decides what a master takes, and
   // whether a 定身 with a setup lands (rules/game.js controlPlan).
   for (const kind of ['freeze', 'mute', 'charm'])
@@ -239,11 +242,6 @@ function selfEffectsOf(art) {
   if (art.rooted) put('rooted', 1, 2);
   if (art.spent) put('spent', 1, 2);
   if (art.backlash) put('backlash', 1, null);
-  // 龜息功: until the enemies have gone, no blow fells him, and he lies still (定身).
-  if (art.endure) {
-    put('endure');
-    put('freeze');
-  }
   if (!supportArt(art))
     for (const kind of GUARDS) if (art[kind]) effects.push(guardEffect(art, kind));
   return effects;

@@ -3149,13 +3149,13 @@ const TRADE_MANUALS = {
     manual: true,
     secret: true,
     mp: 10,
-    range: 0,
+    range: 2,
     icon: 'sun',
     visual: 'guo',
-    target: 'self',
+    target: 'ally',
     endure: true,
     once: true,
-    desc: '閉氣假死：至下回合，一擊本會令自己倒下時，留住 1 點氣血；這段時間定身不動，不能還擊。每局只能施展一次。',
+    desc: '護主：為兩格內一位同伴（領隊亦可，也可對自己施術）閉住氣息。至敵方回合結束，一擊本會令他倒下時，留住 1 點氣血；這段時間他定身不動，不能行動或還擊。每局只能施展一次。',
     source: '九陰真經載有閉氣之法，《射鵰英雄傳》中歐陽鋒、郭靖都曾以龜息之術騙過對手。'
   },
   // 楊過's signature is 蛤蟆功: this 秘笈 is no longer dealt (the producer, 2026-11-28); kept so a
