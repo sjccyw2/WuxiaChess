@@ -2841,6 +2841,9 @@ const TRADE_MANUALS = {
     needs: ['force'],
     points: 2,
     price: 34,
+    // 黃藥師 has 彈指神通 in his tree: no longer sold or dealt (the producer, 2026-11-28). Kept so a hero
+    // who learned it, or a store that holds it, still loads.
+    retired: true,
     stock: 1,
     manual: true,
     mp: 12,
@@ -3155,7 +3158,10 @@ const TRADE_MANUALS = {
     desc: '閉氣假死：至下回合，一擊本會令自己倒下時，留住 1 點氣血；這段時間定身不動，不能還擊。每局只能施展一次。',
     source: '九陰真經載有閉氣之法，《射鵰英雄傳》中歐陽鋒、郭靖都曾以龜息之術騙過對手。'
   },
+  // 楊過's signature is 蛤蟆功: this 秘笈 is no longer dealt (the producer, 2026-11-28); kept so a
+  // hero who learned it still loads.
   toadPower: {
+    retired: true,
     factor: 2.3,
     name: '蛤蟆功',
     root: 'force',

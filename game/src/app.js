@@ -677,6 +677,7 @@ function cellClick(x, y) {
     unitClick(occ.id);
     return;
   }
+  if (throwing) return throwAt(null);
   missedId = null;
   // An entry marker of a wave still to come opens its page, unless the tile is a step to take.
   const entry = entryAt(x, y);
@@ -764,9 +765,23 @@ function zoneTip(x, y) {
 // The enemy a tap has just missed, out of an aimed art's reach (see below), until anything else
 // is done: every repaint and every tap elsewhere forgets him.
 let missedId = null;
+// The item being thrown (0.70): the next tap on an enemy throws it; any other tap puts it away.
+let throwing = null;
+function throwAt(t) {
+  const id = throwing;
+  throwing = null;
+  if (!t || !G.throwItem(state, t, id)) {
+    mapTip('收起了' + G.ITEMS[id].name + '。');
+    return;
+  }
+  audio('blow');
+  update();
+  if (state.result) result(true);
+}
 function unitClick(id) {
   if (screen !== 'battle' || dialog.open || state.run.scene !== 'fight') return;
   if (auto?.on) return; // 自動對弈 plays the board
+  if (throwing) return throwAt(G.find(state, id));
   if (deploying()) {
     const t = G.find(state, id);
     if (t) deployClick(t.x, t.y);
@@ -2618,20 +2633,26 @@ function command(action, id, data = {}, keyboard = false) {
     case 'back-shop':
       if (dialogState === 'bowls') openPage('camp');
       break;
-    // 0.70: throw an item at a foe, or give 九轉熊蛇丸 to a fallen companion (the inventory page).
-    case 'item-target': {
-      const u = G.find(state, viewId),
-        t = G.find(state, data.target),
-        item = G.ITEMS[id];
-      const ok = item?.throw ? G.throwItem(state, u, t, id) : item?.revive ? G.revive(state, u, t, id) : false;
-      if (!ok) {
+    // 0.70: the player throws an item on the board (擲出, then an enemy), or gives 九轉熊蛇丸 to a
+    // fallen hero; neither costs a hero a move or an action.
+    case 'item-throw':
+      if (!G.throwTargets(state, id).length) {
         audio('deny');
         break;
       }
-      audio(item.throw ? 'blow' : 'heal');
+      throwing = id;
+      closePage();
+      mapTip('點選要擲中的敵人（' + G.ITEMS[id].name + '）；點別處取消', 6000, true);
+      break;
+    case 'item-target': {
+      const t = G.find(state, data.target);
+      if (!G.revive(state, t, id)) {
+        audio('deny');
+        break;
+      }
+      audio('heal');
       closePage();
       update();
-      if (state.result) result(true);
       break;
     }
     // 見好就收: the prize lifted is staked for the grade up or a pebble.

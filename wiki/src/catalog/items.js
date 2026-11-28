@@ -79,5 +79,6 @@ function manual(id) {
 }
 
 export function items() {
-  return [...Object.keys(G.ITEMS).map(item), ...Object.keys(G.TRADE_MANUALS).map(manual)];
+  // A retired manual (an art a hero has in his own tree) is no longer to be had: not listed.
+  return [...Object.keys(G.ITEMS).map(item), ...Object.keys(G.TRADE_MANUALS).filter((id) => !G.TRADE_MANUALS[id].retired).map(manual)];
 }

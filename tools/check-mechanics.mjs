@@ -5058,7 +5058,7 @@ section('珍品, 秘笈, the cups’ grades and 籌碼 (the producer, 2026-11-28
   // 珍品 and 秘笈 are never on the shelf.
   check('no 珍品 is in the shelf’s stock', FM.RARE_STOCK.length === 9 && FM.RARE_STOCK.every((id) => !FM.MARKET_STOCK[id]) && FM.SECRET_ITEMS.every((id) => !FM.MARKET_STOCK[id]));
   check('…two of them tokens, which cannot be equipped', same(FM.TOKENS, ['loadedDice', 'ironToken']) && (() => { const c = board(['hero', 'medic', 'guard'], 7); c.stock.ironToken = 1; c.run.scene = 'prep'; return !G.equip(c, unit(c, 'hero'), 'ironToken'); })());
-  check('no 秘笈 can be on the shelf', FM.SECRET_MANUALS.length === 8 && FM.SECRET_MANUALS.every((id) => FM.manualStage(id) === Infinity));
+  check('no 秘笈 can be on the shelf', FM.SECRET_MANUALS.length === 7 && FM.SECRET_MANUALS.every((id) => FM.manualStage(id) === Infinity));
   // 獅子吼: hurts heroes within two of the striker, never below 1, and not one under 固守.
   s = board(['hero', 'medic', 'guard'], 7);
   const roarer = put(s, 'hero', 3, 3),
@@ -5355,50 +5355,42 @@ section('third slice: endure, thrown items, revival, 奪寶, 以寡敵眾, 四�
   check('蛤蟆功: ready before a move', G.artReady(s, toad, 'toadPower').ok);
   toad.moved = true;
   check('…not after one', !G.artReady(s, toad, 'toadPower').ok);
-  // 石灰包: 定身 one round on a foe within two; a master just held shakes it off.
+  // 石灰包 and 霹靂雷火彈 (the producer, 2026-11-28): the player throws them at any enemy, and no hero
+  // spends a move or an action.
   s = board(['hero', 'medic', 'guard'], 7);
-  const h = put(s, 'hero', 3, 3),
-    near = G.enemies(s)[1],
+  const h = unit(s, 'hero'),
     far = G.enemies(s)[2];
-  Object.assign(near, { x: 5, y: 3 });
-  Object.assign(far, { x: 7, y: 3 });
   s.stock.limeBag = 2;
-  check('石灰包: it reaches two tiles, not three', G.throwTargets(s, h, 'limeBag').includes(near) && !G.throwTargets(s, h, 'limeBag').includes(far));
-  check('…throws, holds the foe and takes the action', G.throwItem(s, h, near, 'limeBag') && !!near.conditions?.freeze && h.acted && s.stock.limeBag === 1);
-  // 霹靂雷火彈: grown with the thrower; four tenths on every piece beside, heroes too.
+  check('石灰包: any enemy on the board can be hit', G.throwTargets(s, 'limeBag').includes(far));
+  check('…it holds him a round, and no hero has acted', G.throwItem(s, far, 'limeBag') && !!far.conditions?.freeze && !h.acted && s.stock.limeBag === 1);
   s = board(['hero', 'medic', 'guard'], 7);
-  // A free tile with free tiles beside it on this map: the target there, a hero beside, the thrower near.
   const open = (x, y) => G.walkable(x, y, s.mapIndex) && !G.at(s, x, y);
   const spot = (() => {
-    for (let y = 1; y < 11; y++)
-      for (let x = 3; x < 11; x++)
-        if (open(x, y) && open(x + 1, y) && open(x - 2, y)) return { x, y };
+    for (let y = 1; y < 11; y++) for (let x = 3; x < 11; x++) if (open(x, y) && open(x + 1, y)) return { x, y };
   })();
   const target = G.enemies(s)[0];
   Object.assign(target, { x: spot.x, y: spot.y, hp: 500, maxHp: 500 });
-  const beside = put(s, 'medic', spot.x + 1, spot.y),
-    thrower = put(s, 'hero', spot.x - 2, spot.y);
+  const beside = put(s, 'medic', spot.x + 1, spot.y);
   s.stock.thunderBomb = 1;
-  const plan = G.throwPlan(s, thrower, target, 'thunderBomb'),
+  const level = Math.round(G.party(s).reduce((n, u) => n + u.level, 0) / G.party(s).length);
+  const plan = G.throwPlan(s, target, 'thunderBomb'),
     before = beside.hp;
-  check('霹靂雷火彈: 30 grown with the thrower, four tenths beside', plan.blast === Math.round(30 * (1 + thrower.level / 5)) && plan.splash === Math.round(plan.blast * 0.4));
-  G.throwItem(s, thrower, target, 'thunderBomb');
+  check('霹靂雷火彈: 30 grown with the fielded heroes’ average level, four tenths beside', plan.blast === Math.round(30 * (1 + level / 5)) && plan.splash === Math.round(plan.blast * 0.4));
+  G.throwItem(s, target, 'thunderBomb');
   check('…the blast takes it, defence or not, and a hero beside is hurt too', target.hp === 500 - plan.blast && beside.hp === before - plan.splash);
-  // 九轉熊蛇丸: a fallen hero beside the user rises with three tenths.
+  // 九轉熊蛇丸: any fallen hero but the leader rises with three tenths; he cannot act that round.
   s = board(['hero', 'medic', 'guard'], 7);
-  const giver = put(s, 'medic', 3, 3),
-    down = put(s, 'guard', 4, 3);
+  const down = unit(s, 'guard');
   down.hp = 0;
   s.stock.bearPill = 1;
-  check('九轉熊蛇丸: the fallen beside are listed', G.reviveTargets(s, giver, 'bearPill').includes(down));
-  check('…and one rises with three tenths, spent for the round', G.revive(s, giver, down, 'bearPill') && down.hp === Math.round(down.maxHp * 0.3) && down.acted && giver.acted && s.stock.bearPill === 0);
+  check('九轉熊蛇丸: any fallen hero but the leader is listed', same(G.reviveTargets(s, 'bearPill'), [down]));
+  check('…and rises with three tenths, unable to act that round', G.revive(s, down, 'bearPill') && down.hp === Math.round(down.maxHp * 0.3) && down.acted && s.stock.bearPill === 0);
   s = board(['hero', 'medic', 'guard'], 7);
-  const giver2 = put(s, 'medic', 3, 3),
-    down2 = put(s, 'guard', 4, 3);
+  const down2 = put(s, 'guard', 4, 3);
   down2.hp = 0;
   put(s, 'hero', 4, 3); // someone stands where he fell
   s.stock.bearPill = 1;
-  check('…on a free tile beside the giver when his own is taken', G.revive(s, giver2, down2, 'bearPill') && G.distance(down2, giver2) === 1 && !(down2.x === 4 && down2.y === 3));
+  check('…on the nearest free tile when his own is taken', G.revive(s, down2, 'bearPill') && !(down2.x === 4 && down2.y === 3) && G.distance(down2, { x: 4, y: 3 }) === 1);
   // 奪寶: open it first, or an enemy takes it.
   s = realBoard(0, 0);
   s.run.side = { kind: 'chest', reward: 'coins', odds: 2 };

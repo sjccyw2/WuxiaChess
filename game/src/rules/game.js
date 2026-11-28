@@ -3367,68 +3367,77 @@ function consume(s, u, id) {
   log(s, 'item', '服用' + item.name + '，' + parts.join('，') + '。', unitDetails(u).name);
   return true;
 }
-// ── Thrown items and revival (0.70) ─────────────────────────────────────────
-// A thrown item (`throw`) or 九轉熊蛇丸 (`revive`) takes the hero's action, from the battle's
-// inventory page, which lists whom it can reach. Its numbers grow with the hero as poison does.
-function throwTargets(s, u, id) {
-  const it = ITEMS[id]?.throw;
-  if (!it || !(s.stock[id] > 0) || !canAct(s, u)) return [];
-  return enemies(s).filter((t) => living(t) && !isProp(t) && distance(u, t) <= it.range);
+// ── Thrown items and revival (0.70; the producer, 2026-11-28: the player uses them) ─────────
+// As with medicine, it is the player, not a hero, who uses an item in battle, and it costs no
+// hero a move or an action: a thrown item (`throw`) lands on any enemy on the board; 九轉熊蛇丸
+// (`revive`) raises any fallen hero but the leader. A thrown item's numbers grow with the fielded
+// heroes' average level, as a hero's poison grows with his own.
+const itemsUsable = (s) =>
+  (!s.run?.scene || s.run.scene === 'fight') && !s.result && s.phase === 'ally' && !s.run?.deploying;
+function throwTargets(s, id) {
+  if (!ITEMS[id]?.throw || !(s.stock[id] > 0) || !itemsUsable(s)) return [];
+  return enemies(s).filter((t) => living(t) && !isProp(t));
 }
-function throwPlan(s, u, t, id) {
+const teamLevel = (s) => {
+  const team = party(s).filter(living);
+  return team.length ? Math.round(team.reduce((n, u) => n + (u.level || 1), 0) / team.length) : 1;
+};
+function throwPlan(s, t, id) {
   const it = ITEMS[id].throw,
     boss = unitDetails(t).rank === 'boss';
   if (it.freeze) return { freeze: !(boss && t.lastFreezeRound === s.round - 1) };
-  const blast = grownPoison(u, it.blast);
+  const blast = grownPoison({ side: 'ally', level: teamLevel(s) }, it.blast);
   return { blast, splash: Math.round(blast * it.splash) };
 }
-function throwItem(s, u, t, id) {
-  if (!throwTargets(s, u, id).includes(t)) return false;
-  const plan = throwPlan(s, u, t, id),
-    who = unitDetails(u).name,
+function throwItem(s, t, id) {
+  if (!throwTargets(s, id).includes(t)) return false;
+  const plan = throwPlan(s, t, id),
+    name = unitDetails(t).name,
     effects = [];
   s.stock[id]--;
   if ('freeze' in plan) {
     if (plan.freeze) {
-      putEffects(s, u, t, [{ kind: 'freeze', power: 1, turns: 1 }], effects);
+      putEffects(s, t, t, [{ kind: 'freeze', power: 1, turns: 1 }], effects);
       t.lastFreezeRound = s.round;
-      log(s, 'combat', '擲出' + ITEMS[id].name + '，' + unitDetails(t).name + '睜不開眼，定身一回合。', who);
-    } else log(s, 'combat', '擲出' + ITEMS[id].name + '，' + unitDetails(t).name + '已換氣，避了開去。', who);
+      log(s, 'item', '擲出' + ITEMS[id].name + '，' + name + '睜不開眼，定身一回合。', '行囊');
+    } else log(s, 'item', '擲出' + ITEMS[id].name + '，' + name + '已換氣，避了開去。', '行囊');
   } else {
     // 霹靂雷火彈: the blast on the one it lands on, and four tenths on every piece beside it, heroes too.
     const near = s.units.filter((v) => v !== t && living(v) && !isProp(v) && distance(v, t) === 1);
     blowing({ how: 'item' }, () => {
-      wound(s, t, plan.blast, u);
-      for (const v of near) wound(s, v, plan.splash, u);
+      wound(s, t, plan.blast, null);
+      for (const v of near) wound(s, v, plan.splash, null);
     });
-    log(s, 'combat', '擲出' + ITEMS[id].name + '，轟的一聲，' + unitDetails(t).name + '損失 ' + plan.blast + ' 點氣血，旁人各受 ' + plan.splash + ' 點。', who);
+    log(s, 'item', '擲出' + ITEMS[id].name + '，轟的一聲，' + name + '損失 ' + plan.blast + ' 點氣血，旁人各受 ' + plan.splash + ' 點。', '行囊');
   }
-  finishAction(s, u);
   check(s);
   return true;
 }
-// 九轉熊蛇丸: a fallen hero beside the user rises with `revive` of his 氣血.
-function reviveTargets(s, u, id) {
-  if (!ITEMS[id]?.revive || !(s.stock[id] > 0) || !canAct(s, u)) return [];
-  return party(s).filter((v) => !living(v) && v !== u && distance(u, v) === 1);
+// 九轉熊蛇丸: a fallen hero rises with `revive` of his 氣血, and cannot act that round.
+function reviveTargets(s, id) {
+  if (!ITEMS[id]?.revive || !(s.stock[id] > 0) || !itemsUsable(s)) return [];
+  return party(s).filter((v) => !living(v) && v.id !== s.leader);
 }
-function revive(s, u, v, id) {
-  if (!reviveTargets(s, u, id).includes(v)) return false;
-  // Where he fell, or, if someone stands there now, the free tile beside the user nearest it.
+function revive(s, v, id) {
+  if (!reviveTargets(s, id).includes(v)) return false;
+  // Where he fell, or, if someone stands there now, the nearest free tile.
   if (at(s, v.x, v.y)) {
-    const free = [[1, 0], [-1, 0], [0, 1], [0, -1]]
-      .map(([dx, dy]) => ({ x: u.x + dx, y: u.y + dy }))
-      .filter((p) => walkable(p.x, p.y, s.mapIndex) && !at(s, p.x, p.y))
-      .sort((a, b) => distance(a, v) - distance(b, v) || a.y - b.y || a.x - b.x)[0];
-    if (!free) return false;
-    Object.assign(v, free);
+    const free = [];
+    for (let d = 1; d < 6 && !free.length; d++)
+      for (let dx = -d; dx <= d; dx++)
+        for (const dy of [d - Math.abs(dx), Math.abs(dx) - d]) {
+          const p = { x: v.x + dx, y: v.y + dy };
+          if (walkable(p.x, p.y, s.mapIndex) && !at(s, p.x, p.y)) free.push(p);
+        }
+    free.sort((a, b) => a.y - b.y || a.x - b.x);
+    if (!free.length) return false;
+    Object.assign(v, free[0]);
   }
   s.stock[id]--;
   v.hp = Math.max(1, Math.round(v.maxHp * ITEMS[id].revive));
   v.conditions = {};
   v.acted = true;
-  log(s, 'item', '餵' + unitDetails(v).name + '服下' + ITEMS[id].name + '，' + unitDetails(v).name + '緩緩站起，氣血回到 ' + v.hp + '。', unitDetails(u).name);
-  finishAction(s, u);
+  log(s, 'item', unitDetails(v).name + '服下' + ITEMS[id].name + '，緩緩站起，氣血回到 ' + v.hp + '。', '行囊');
   return true;
 }
 function equip(s, u, id) {

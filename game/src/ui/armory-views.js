@@ -343,29 +343,16 @@ function armory(s, u, ui, more = '') {
     const helps = G.medicineFor(u, v.item).helps,
       canUse = G.canUseMedicine(s, u) && helps;
     let actions = '';
-    // 0.70: a thrown item lists the foes it reaches; 九轉熊蛇丸 the fallen beside the hero.
-    if (v.item.throw || v.item.revive) {
-      const list = v.item.throw ? G.throwTargets(s, u, v.id) : G.reviveTargets(s, u, v.id);
+    // 0.70: the player, not a hero, uses these, and it costs no one a move or an action: a thrown
+    // item is aimed on the board (擲出, then an enemy); 九轉熊蛇丸 lists the fallen.
+    if (v.item.throw) {
+      const can = G.throwTargets(s, v.id).length > 0;
+      actions = small('item-throw', can ? '擲出 · 再點選敵人' : '此刻不能擲', attr, !can);
+    } else if (v.item.revive) {
+      const list = G.reviveTargets(s, v.id);
       actions = list.length
-        ? list
-            .map((t) =>
-              small(
-                'item-target',
-                (v.item.throw ? '擲向' : '救') + who(t) + (v.item.throw ? '（' + G.distance(u, t) + ' 格）' : ''),
-                attr + ' data-target="' + t.id + '"'
-              )
-            )
-            .join('')
-        : small(
-            'item',
-            !G.canAct(s, u)
-              ? '此刻不能用'
-              : v.item.throw
-                ? v.item.throw.range + ' 格內沒有敵人'
-                : '身旁沒有倒下的同伴',
-            attr,
-            true
-          );
+        ? list.map((t) => small('item-target', '救' + who(t), attr + ' data-target="' + t.id + '"')).join('')
+        : small('item', '沒有倒下的同伴', attr, true);
     } else if (v.item.kind === 'use') {
       actions += small(
         'item',

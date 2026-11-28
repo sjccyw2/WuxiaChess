@@ -35,7 +35,8 @@ const VISITOR = {
 // 常品 is what the shelf sells. 珍品 (items with `grade: 'rare'`) and 秘寶 (the 秘笈, manuals with
 // `secret`) are never on the shelf: they come only from the cups and the 支線.
 const RARE_STOCK = Object.keys(G.ITEMS).filter((id) => G.ITEMS[id].grade === 'rare');
-const SECRET_MANUALS = Object.keys(MANUAL_PRICES).filter((id) => TECHNIQUES[id].secret);
+// (`retired`: an art a hero has in his own tree, kept only so old saves load; never dealt.)
+const SECRET_MANUALS = Object.keys(MANUAL_PRICES).filter((id) => TECHNIQUES[id].secret && !TECHNIQUES[id].retired);
 // 秘寶 items (0.70): 護身寶衣, 九轉熊蛇丸, and 四十二章經 while a volume is still to find.
 const SECRET_ITEMS = Object.keys(G.ITEMS).filter((id) => G.ITEMS[id].grade === 'secret');
 const SUTRAS = 8;
@@ -113,13 +114,13 @@ function pools(s) {
       continue;
     groups[item.kind].push(id);
   }
-  groups.manual = Object.keys(MANUAL_PRICES).filter((id) => !TECHNIQUES[id].secret && manualStage(id) <= depth);
+  groups.manual = Object.keys(MANUAL_PRICES).filter((id) => manualStage(id) <= depth);
   return groups;
 }
 // The first board (counted from 1) after which the shelf can carry this manual.
 function manualStage(id) {
   const tier = TECHNIQUES[id].tier;
-  if (TECHNIQUES[id].secret) return Infinity; // a 秘笈 is never on the shelf
+  if (TECHNIQUES[id].secret || TECHNIQUES[id].retired) return Infinity; // a 秘笈 is never on the shelf
   return tier > 4 ? Infinity : Math.max(1, tier - 1);
 }
 // Mix every bit of the run and stage before taking the first draw.

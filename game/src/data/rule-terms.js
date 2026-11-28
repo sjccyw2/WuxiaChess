@@ -285,8 +285,10 @@ const PLAIN_FIELDS = {
     // striker's companions) is one art's, and its card says so.
     'secret',
     'roar',
-    // 0.70: 蛤蟆功's `still` (not after a move); 龜息功's `endure` is the term 龜息.
-    'still'
+    // 0.70: 蛤蟆功's `still` (not after a move); 龜息功's `endure` is the term 龜息. `retired`: a
+    // manual no longer dealt (彈指神通, 蛤蟆功).
+    'still',
+    'retired'
   ],
   // 珍品 (2026-11-28): `grade` keeps an item off the shelf; 鴛鴦刀's `pair`, 莽牯朱蛤's
   // `antivenom` and 削鐵匕首's `pierce` are each one item's way, and its card says so.
