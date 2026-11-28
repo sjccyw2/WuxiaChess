@@ -45,6 +45,9 @@ const SIDE_REWARDS = ['coins', 'points', 'manual'];
 // 0.70: 奪寶 met about 40% on 襄陽殘垣 (38% and 43% at seeds 1 and 2: 一賠二) and 6–10% on 倒影天街, where
 // the chest stands beside the master's post (一賠三); 以寡敵眾 is 一賠三 by design (the simulated
 // player never benches a hero, so it was never met).
+// The four boards merged from main the same day (maps 16 to 19), measured the same way at seeds 1
+// and 2 together: 石樑溫家 親手了斷 47%, the rest 96–100%; 萬安寺 45–62%, 親手了斷 23%; 光明頂 領隊無傷
+// 89%, 全員生還 and 不假丹藥 47–53%, 親手了斷 32%; 俠客島 一回合連下兩人 59%, the rest 33–38%.
 
 const BATTLES = [
   // 0 青竹渡: the gentle first board; a wave lands behind the south bridge in round 3.
@@ -551,10 +554,10 @@ const BATTLES = [
     ],
     waves: [],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points' },
-      { kind: 'intact', reward: 'coins' },
-      { kind: 'double', reward: 'coins' },
-      { kind: 'noMedicine', reward: 'manual' }
+      { kind: 'lastBlow', hero: '*', target: 'master', reward: 'points', odds: 2 },
+      { kind: 'intact', reward: 'coins', odds: 1 },
+      { kind: 'double', reward: 'coins', odds: 1 },
+      { kind: 'noMedicine', reward: 'manual', odds: 1 }
     ]
   },
   // 17 萬安寺: break the two cages by the east and west walls (破). The 玄冥二老 keep the pagoda
@@ -580,10 +583,10 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'intact', reward: 'manual' },
-      { kind: 'lastBlow', hero: '*', target: 'heBi', reward: 'points' },
-      { kind: 'unhurt', reward: 'coins' },
-      { kind: 'lamp', reward: 'coins' }
+      { kind: 'intact', reward: 'manual', odds: 2 },
+      { kind: 'lastBlow', hero: '*', target: 'heBi', reward: 'points', odds: 3 },
+      { kind: 'unhurt', reward: 'coins', odds: 2 },
+      { kind: 'lamp', reward: 'coins', odds: 2 }
     ]
   },
   // 18 光明頂: keep the sacred fire on its altar through round 8 (守), or fell both masters. 滅絕
@@ -613,10 +616,10 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'lastBlow', hero: '*', target: 'chengKun', reward: 'points' },
-      { kind: 'intact', reward: 'coins' },
-      { kind: 'noMedicine', reward: 'manual' },
-      { kind: 'unhurt', reward: 'coins' }
+      { kind: 'lastBlow', hero: '*', target: 'chengKun', reward: 'points', odds: 3 },
+      { kind: 'intact', reward: 'coins', odds: 2 },
+      { kind: 'noMedicine', reward: 'manual', odds: 2 },
+      { kind: 'unhurt', reward: 'coins', odds: 1 }
     ]
   },
   // 19 俠客島: the two envoys, both must fall. 張三 mends his side; 李四 goes after whoever struck
@@ -638,10 +641,10 @@ const BATTLES = [
       }
     ],
     sides: [
-      { kind: 'unhurt', reward: 'coins' },
-      { kind: 'lastBlow', hero: '*', target: 'liSi', reward: 'points' },
-      { kind: 'double', reward: 'manual' },
-      { kind: 'noMedicine', reward: 'coins' }
+      { kind: 'unhurt', reward: 'coins', odds: 3 },
+      { kind: 'lastBlow', hero: '*', target: 'liSi', reward: 'points', odds: 3 },
+      { kind: 'double', reward: 'manual', odds: 2 },
+      { kind: 'noMedicine', reward: 'coins', odds: 3 }
     ]
   }
 ];
